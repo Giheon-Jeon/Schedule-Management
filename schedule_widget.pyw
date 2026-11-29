@@ -79,6 +79,10 @@ TAG_COLORS = [("#eef2ff", "#4338ca"), ("#e0f2fe", "#0369a1"), ("#dcfce7", "#1580
 FONT = "Malgun Gothic"
 W_WIDTH = 340      # 논리 픽셀 (DPI 배율이 곱해짐)
 W_HEIGHT = 600
+W_MIN, W_MAX = 290, 600          # 크기 조절 범위 (논리 픽셀)
+H_MIN = 320
+COMPACT_MAX = 380                # 작게 보기 최대 높이
+RIM = 3                          # 창 가장자리 크기 조절 영역 두께
 BULLET_OUT = "⦁    "   # 메모로 보낼 때 쓰는 글머리표
 
 HOTKEY_LABEL = "Ctrl+Alt+W"
@@ -1000,9 +1004,14 @@ class ScheduleWidget:
         global SCALE
         self.root = root
         SCALE = root.winfo_fpixels("1i") / 96.0
-        self.W, self.H = S(W_WIDTH), S(W_HEIGHT)
 
         self.data, notice = load_data()
+        win = self.data["window"]
+        self.W = S(win.get("w") or W_WIDTH)          # 크기는 논리 픽셀로 저장 (배율이 바뀌어도 유지)
+        self.H = S(win.get("h") or W_HEIGHT)
+        self.compact = win.get("mode") == "compact" or bool(win.pop("collapsed", False))
+        self._geo = None
+        self._resize = None
         self.history = History(self.data)
         self._dnd = None
         try:
@@ -1075,12 +1084,19 @@ class ScheduleWidget:
     def _place_window(self):
         l, t, r, b = work_area(self.root)
         win = self.data["window"]
+        self.W = max(S(W_MIN), min(self.W, r - l, S(W_MAX)))
+        self.H = max(S(H_MIN), min(self.H, b - t))
+        h = (win.get("ch") or S(200)) if self.compact else self.H
         x, y = win.get("px"), win.get("py")
         if x is None or y is None:
-            x, y = r - self.W - S(12), b - self.H - S(12)
+            x, y = r - self.W - S(12), b - h - S(12)
         x = max(l, min(x, r - S(80)))
         y = max(t, min(y, b - S(60)))
-        self.root.geometry(f"{self.W}x{self.H}+{x}+{y}")
+        self._set_geo(x, y, self.W, h)
+
+    def _set_geo(self, x, y, w, h):
+        self._geo = [int(x), int(y), int(w), int(h)]
+        self.root.geometry(f"{int(w)}x{int(h)}+{int(x)}+{int(y)}")
 
     def _schedule_midnight(self):
         """자정이 지나면 '오늘'·D-day 갱신"""
@@ -1139,8 +1155,15 @@ class ScheduleWidget:
 
     # ---------- UI ----------
     def _build(self):
-        outer = tk.Frame(self.root, bg=C["bg"])
-        outer.pack(fill="both", expand=True, padx=1, pady=1)
+        # 테두리 안쪽 얇은 여백(rim)을 끌면 크기 조절
+        self.rim = tk.Frame(self.root, bg=C["bg"])
+        self.rim.pack(fill="both", expand=True, padx=1, pady=1)
+        self.rim.bind("<Motion>", self._rim_hover)
+        self.rim.bind("<ButtonPress-1>", self._resize_start)
+        self.rim.bind("<B1-Motion>", self._resize_move)
+        self.rim.bind("<ButtonRelease-1>", self._resize_end)
+        outer = tk.Frame(self.rim, bg=C["bg"], cursor="arrow")    # 안쪽은 크기 조절 커서를 물려받지 않게
+        outer.pack(fill="both", expand=True, padx=S(RIM), pady=S(RIM))
 
         # 헤더
         header = tk.Frame(outer, bg=C["bg"])
@@ -1149,7 +1172,8 @@ class ScheduleWidget:
 
         row1 = tk.Frame(header, bg=C["bg"])
         row1.pack(fill="x", padx=S(14), pady=(S(10), S(4)))
-        tabs = tk.Frame(row1, bg=C["bg"])
+        self.row1 = row1
+        self.tabs = tabs = tk.Frame(row1, bg=C["bg"])
         tabs.pack(side="left")
         self.tab_widgets = {}
         for key, label in (("week", "주간"), ("all", "전체")):
@@ -1163,13 +1187,24 @@ class ScheduleWidget:
             self.tab_widgets[key] = (lbl, bar)
 
         self._txt(row1, "✕", self.quit).pack(side="right", padx=(S(12), 0))
-        self._txt(row1, "—", self.toggle_collapse).pack(side="right", padx=(S(12), 0))
+        self.btn_mode = self._txt(row1, "—", self.toggle_compact)
+        self.btn_mode.pack(side="right", padx=(S(12), 0))
+
+        # 작게 보기 제목: 오늘 · 11/29 (일) · 2/5
+        self.ctitle = tk.Frame(row1, bg=C["bg"])
+        tk.Label(self.ctitle, text="오늘", font=self.f_tab, bg=C["bg"],
+                 fg=C["title"]).pack(side="left")
+        self.lbl_cdate = tk.Label(self.ctitle, text="", font=self.f_sub, bg=C["bg"], fg=C["sub"])
+        self.lbl_cdate.pack(side="left", padx=(S(8), 0), pady=(S(3), 0))
+        self.lbl_cprog = tk.Label(self.ctitle, text="", font=self.f_status, bg=C["bg"],
+                                  fg=C["muted"])
+        self.lbl_cprog.pack(side="left", padx=(S(6), 0), pady=(S(3), 0))
         self.btn_pin = self._txt(row1, "고정", self.toggle_topmost,
                                  fg=C["accent"] if self.topmost else C["btn"],
                                  hi=C["accent_dk"])
         self.btn_pin.pack(side="right")
 
-        row2 = tk.Frame(header, bg=C["bg"])
+        self.row2 = row2 = tk.Frame(header, bg=C["bg"])
         row2.pack(fill="x", padx=S(14), pady=(0, S(10)))
 
         self.nav_week = tk.Frame(row2, bg=C["bg"])
@@ -1190,7 +1225,8 @@ class ScheduleWidget:
         self._solid(self.nav_all, "＋ 새 목록", self.new_list).pack(side="right")
 
         for w in (header, row1, row2, self.nav_week, self.nav_all,
-                  self.lbl_week, self.lbl_summary, self.lbl_prog):
+                  self.lbl_week, self.lbl_summary, self.lbl_prog,
+                  self.ctitle, *self.ctitle.winfo_children()):
             w.bind("<Button-1>", self._drag_start)
             w.bind("<B1-Motion>", self._drag_move)
             w.bind("<ButtonRelease-1>", self._drag_end)
@@ -1204,9 +1240,10 @@ class ScheduleWidget:
         self.main = tk.Frame(outer, bg=C["bg"])
         self.main.pack(fill="both", expand=True)
 
-        footer = tk.Frame(self.main, bg=C["bg"])
+        self.footer = footer = tk.Frame(self.main, bg=C["bg"])
         footer.pack(side="bottom", fill="x")
-        tk.Frame(self.main, bg=C["sep"], height=max(1, S(1))).pack(side="bottom", fill="x")
+        self.footer_sep = tk.Frame(self.main, bg=C["sep"], height=max(1, S(1)))
+        self.footer_sep.pack(side="bottom", fill="x")
         fin = tk.Frame(footer, bg=C["bg"])
         fin.pack(fill="x", padx=S(14), pady=S(8))
         tk.Label(fin, text="메모", font=self.f_act, bg=C["bg"], fg=C["muted"]).pack(side="left")
@@ -1247,9 +1284,7 @@ class ScheduleWidget:
         self.snack_btn.bind("<Button-1>", lambda e: self._snack_click())
         self._snack_cmd = self._snack_job = None
 
-        self.collapsed = False
-        if self.data["window"].get("collapsed"):
-            self.toggle_collapse()
+        self._apply_mode()
 
     def _on_canvas_resize(self, e):
         self.canvas.itemconfig(self._body_id, width=e.width)
@@ -1303,7 +1338,9 @@ class ScheduleWidget:
             ch.destroy()
         self._today_block = None
         self._dnd_targets = []
-        if self.tab == "week":
+        if self.compact:
+            self._render_compact()
+        elif self.tab == "week":
             if materialize_recurring(self.data, self.week_start,
                                      self.week_start + dt.timedelta(days=6)):
                 self._persist(None)
@@ -1322,11 +1359,42 @@ class ScheduleWidget:
             self._render_lists()
         tk.Frame(self.body, bg=C["bg"], height=S(6)).pack()
         self.body.update_idletasks()
+        if self.compact:
+            self._fit_compact()
         self._update_scroll()
         self.canvas.yview_moveto(pos)
-        if focus_today:
+        if focus_today and not self.compact:
             self.root.after(30, self._scroll_to_today)
 
+    def _render_compact(self):
+        """작게 보기: 못 끝낸 일 + 오늘 할 일 + 다가오는 마감 3개"""
+        today = dt.date.today()
+        self.week_start = monday_of(today)
+        if materialize_recurring(self.data, self.week_start,
+                                 self.week_start + dt.timedelta(days=6)):
+            self._persist(None)
+        items = self.data["items"].get(iso(today), [])
+        done = sum(1 for it in items if it.get("done"))
+        self.lbl_cdate.configure(text=f"{today.month}/{today.day} ({WEEKDAYS_KR[today.weekday()]})")
+        self.lbl_cprog.configure(text=f"·  {done}/{len(items)}" if items else "")
+        self._set_progress(done, len(items))
+        self._render_carry()
+        self._render_day(today, today.weekday(), is_today=True, plain=True)
+        self._render_upcoming(limit=3)
+
+    def _fit_compact(self):
+        """작게 보기 높이를 내용에 맞춤 (아래쪽 끝은 그대로 두고 위로 늘거나 줄어듦)"""
+        need = (self.header.winfo_reqheight() + S(3) + self.body.winfo_reqheight()
+                + 2 * S(RIM) + 2)
+        if self._banner is not None and self._banner.winfo_exists():
+            need += self._banner.winfo_reqheight()
+        l, t, r, b = work_area(self.root)
+        h = max(S(120), min(need, S(COMPACT_MAX), b - t))
+        x, y, w, oh = self._geo
+        if h != oh:
+            self._set_geo(x, max(t, y + oh - h), w, h)
+            self.data["window"]["py"] = self._geo[1]
+        self.data["window"]["ch"] = h
     def _upcoming(self):
         """완료 안 된 D-day 항목: [(date, item, list or None)] — 지난 14일 ~ 앞으로 30일"""
         today = dt.date.today()
@@ -1346,7 +1414,7 @@ class ScheduleWidget:
         ups.sort(key=lambda x: x[0])
         return ups
 
-    def _render_upcoming(self):
+    def _render_upcoming(self, limit=5):
         ups = self._upcoming()
         if not ups:
             return
@@ -1360,7 +1428,7 @@ class ScheduleWidget:
                  fg=C["muted"]).pack(side="left", padx=(S(5), 0))
 
         badge_w = self.f_tag.measure("D-30") + S(10)
-        for d, it, L in ups[:5]:
+        for d, it, L in ups[:limit]:
             t, n, (b, f) = dday_info(d)
             row = tk.Frame(box, bg=bg, cursor="hand2")
             row.pack(fill="x", padx=(S(13), S(10)), pady=S(2))
@@ -1389,29 +1457,36 @@ class ScheduleWidget:
                           font=self.f_act, bg=bg, fg=C["text"], anchor="w")
             tl.pack(side="left", fill="x", expand=True, padx=(S(5), 0))
             widgets.append(tl)
-            go = (lambda e, d=d: self._goto_week(d)) if L is None else (lambda e: self.set_tab("all"))
+            go = (lambda e, d=d: self._goto_week(d)) if L is None else (lambda e: self._goto_lists())
             for w in widgets:
                 w.bind("<Button-1>", go)
                 w.configure(cursor="hand2")
-        if len(ups) > 5:
-            tk.Label(box, text=f"외 {len(ups) - 5}개", font=self.f_status, bg=bg,
+        if len(ups) > limit:
+            tk.Label(box, text=f"외 {len(ups) - limit}개", font=self.f_status, bg=bg,
                      fg=C["muted"]).pack(anchor="w", padx=S(13))
         tk.Frame(box, bg=bg, height=S(6)).pack()
         tk.Frame(self.body, bg=C["sep"], height=max(1, S(1))).pack(fill="x")
 
     def _goto_week(self, d):
+        if self.compact:
+            self.toggle_compact()
         self.week_start = monday_of(d)
         self.render()
 
-    def _render_day(self, day, idx, is_today):
+    def _goto_lists(self):
+        if self.compact:
+            self.toggle_compact()
+        self.set_tab("all")
+
+    def _render_day(self, day, idx, is_today, plain=False):
         items = self.data["items"].get(iso(day), [])
-        bg = C["today_bg"] if is_today else C["bg"]
+        bg = C["today_bg"] if is_today and not plain else C["bg"]
 
         block = tk.Frame(self.body, bg=bg)
         block.pack(fill="x")
         if is_today:
             self._today_block = block
-        tk.Frame(block, bg=C["accent"] if is_today else bg, width=S(3)).pack(
+        tk.Frame(block, bg=C["accent"] if is_today and not plain else bg, width=S(3)).pack(
             side="left", fill="y")
         inner = tk.Frame(block, bg=bg)
         inner.pack(side="left", fill="both", expand=True)
@@ -1428,11 +1503,17 @@ class ScheduleWidget:
             cbg, cfg = C["sun_bg"], C["sun_fg"]
         else:
             cbg, cfg = C["chip_bg"], C["chip_fg"]
-        tk.Label(head, text=WEEKDAYS_KR[idx], font=self.f_chip, bg=cbg, fg=cfg,
-                 padx=S(6), pady=0).pack(side="left")
-        tk.Label(head, text=day.strftime("%m/%d"), font=self.f_date, bg=bg,
-                 fg=C["sub"] if items else C["muted"]).pack(side="left", padx=(S(8), 0))
-        if is_today:
+        if plain:                                       # 작게 보기: 날짜는 제목에 있으니 '할 일'만
+            tk.Label(head, text="할 일", font=self.f_date, bg=bg, fg=C["sub"]).pack(side="left")
+            if items:
+                tk.Label(head, text=str(len(items)), font=self.f_status, bg=bg,
+                         fg=C["muted"]).pack(side="left", padx=(S(5), 0))
+        else:
+            tk.Label(head, text=WEEKDAYS_KR[idx], font=self.f_chip, bg=cbg, fg=cfg,
+                     padx=S(6), pady=0).pack(side="left")
+            tk.Label(head, text=day.strftime("%m/%d"), font=self.f_date, bg=bg,
+                     fg=C["sub"] if items else C["muted"]).pack(side="left", padx=(S(8), 0))
+        if is_today and not plain:
             tk.Label(head, text="오늘", font=self.f_status, bg=bg,
                      fg=C["accent"]).pack(side="left", padx=(S(6), 0))
         self._txt(head, "＋", lambda d=day: ItemDialog(self, d, None), font=self.f_add,
@@ -1448,6 +1529,9 @@ class ScheduleWidget:
                               drag=target)
         if items:
             tk.Frame(inner, bg=bg, height=S(6)).pack()
+        elif plain:
+            tk.Label(inner, text="오늘 일정 없음  ·  ＋ 로 추가", font=self.f_status, bg=bg,
+                     fg=C["muted"]).pack(anchor="w", padx=S(13), pady=(0, S(8)))
 
         tk.Frame(self.body, bg=C["sep"], height=max(1, S(1))).pack(fill="x", padx=S(12))
 
@@ -1846,19 +1930,102 @@ class ScheduleWidget:
         self.data["window"]["topmost"] = self.topmost
         self._persist()
 
-    def toggle_collapse(self):
-        self.collapsed = not getattr(self, "collapsed", False)
-        x, y = self.root.winfo_x(), self.root.winfo_y()
-        if self.collapsed:
-            self.main.pack_forget()
-            self.root.update_idletasks()
-            h = self.header.winfo_reqheight() + S(3) + 2
-            self.root.geometry(f"{self.W}x{h}+{x}+{y}")
+    def _apply_mode(self):
+        """작게 보기 / 크게 보기에 맞게 헤더·푸터 배치"""
+        if self.compact:
+            self.tabs.pack_forget()
+            self.ctitle.pack(side="left")
+            self.row2.pack_forget()
+            self.row1.pack_configure(pady=(S(10), S(10)))
+            self.footer.pack_forget()
+            self.footer_sep.pack_forget()
+            self.btn_mode.configure(text="□")
         else:
-            self.main.pack(fill="both", expand=True)
-            self.root.geometry(f"{self.W}x{self.H}+{x}+{y}")
-        self.data["window"]["collapsed"] = self.collapsed
+            self.ctitle.pack_forget()
+            self.tabs.pack(side="left")
+            self.row1.pack_configure(pady=(S(10), S(4)))
+            self.row2.pack(fill="x", padx=S(14), pady=(0, S(10)))
+            self.footer.pack(side="bottom", fill="x", before=self.body_wrap)
+            self.footer_sep.pack(side="bottom", fill="x", before=self.body_wrap)
+            self.btn_mode.configure(text="—")
+
+    def toggle_compact(self):
+        """— : 오늘 할 일만 보이게 작게 / □ : 원래 크기로 (아래쪽 끝 기준)"""
+        self.compact = not self.compact
+        x, y, w, h = self._geo
+        bottom = y + h
+        self._apply_mode()
+        self.data["window"]["mode"] = "compact" if self.compact else "full"
+        if self.compact:
+            self.render()
+        else:
+            l, t, r, b = work_area(self.root)
+            self._set_geo(x, max(t, bottom - self.H), w, self.H)
+            self.week_start = monday_of(dt.date.today())
+            self.render(focus_today=self.tab == "week")
+        self.data["window"]["px"], self.data["window"]["py"] = self._geo[0], self._geo[1]
         self._persist()
+
+    # ---------- 크기 조절 (가장자리 끌기) ----------
+    def _rim_zone(self, e):
+        w, h = self.rim.winfo_width(), self.rim.winfo_height()
+        m = S(16)                                       # 모서리 판정 범위
+        l, r = e.x < m, e.x > w - m
+        t, b = (False, False) if self.compact else (e.y < m, e.y > h - m)
+        return l, r, t, b
+
+    def _rim_hover(self, e):
+        l, r, t, b = self._rim_zone(e)
+        if (t and l) or (b and r):
+            cur = "size_nw_se"
+        elif (t and r) or (b and l):
+            cur = "size_ne_sw"
+        elif l or r:
+            cur = "size_we"
+        elif t or b:
+            cur = "size_ns"
+        else:
+            cur = ""
+        self.rim.configure(cursor=cur)
+
+    def _resize_start(self, e):
+        zone = self._rim_zone(e)
+        self._resize = (zone, e.x_root, e.y_root, list(self._geo)) if any(zone) else None
+
+    def _resize_move(self, e):
+        if not self._resize:
+            return
+        (l, r, t, b), sx, sy, (x, y, w, h) = self._resize
+        dx, dy = e.x_root - sx, e.y_root - sy
+        L, T, Rr, B = work_area(self.root)
+        cw = lambda v: max(S(W_MIN), min(v, S(W_MAX), Rr - L))
+        ch = lambda v: max(S(H_MIN), min(v, B - T))
+        if l:
+            nw = cw(w - dx)
+            x, w = x + w - nw, nw
+        elif r:
+            w = cw(w + dx)
+        if t:
+            nh = ch(h - dy)
+            y, h = y + h - nh, nh
+        elif b:
+            h = ch(h + dy)
+        self._set_geo(x, y, w, h)
+
+    def _resize_end(self, e):
+        if not self._resize:
+            return
+        self._resize = None
+        x, y, w, h = self._geo
+        self.W = w
+        win = self.data["window"]
+        win["w"] = round(w / SCALE)
+        if not self.compact:
+            self.H = h
+            win["h"] = round(h / SCALE)
+        win["px"], win["py"] = x, y
+        self._persist()
+        self.render(keep_scroll=True)               # 글자 줄바꿈 폭 다시 계산
 
     # ---------- 메모 가져오기 / 보내기 ----------
     def open_import(self):
@@ -2196,7 +2363,8 @@ class ScheduleWidget:
         self._drag["y"] = e.y_root - self.root.winfo_y()
 
     def _drag_move(self, e):
-        self.root.geometry(f"+{e.x_root - self._drag['x']}+{e.y_root - self._drag['y']}")
+        x, y, w, h = self._geo
+        self._set_geo(e.x_root - self._drag["x"], e.y_root - self._drag["y"], w, h)
 
     def _drag_end(self, e):
         self.data["window"]["px"] = self.root.winfo_x()
@@ -2204,7 +2372,7 @@ class ScheduleWidget:
         self._persist()
 
     def _on_wheel(self, e):
-        if not self.collapsed and self._sb_shown:
+        if self._sb_shown:
             self.canvas.yview_scroll(int(-e.delta / 120), "units")
 
     # ---------- Win+D 대응 / 전역 단축키 ----------
@@ -2279,8 +2447,6 @@ class ScheduleWidget:
                 self._set_z(False)
             self.root.lower()
             return
-        if self.collapsed:
-            self.toggle_collapse()
         self._summon_prev_fg = _u32.GetForegroundWindow()
         self._summon_own = False
         self._summoned = True
@@ -2405,8 +2571,9 @@ def _accent_head(wrap, app, text):
 def _place_modal(app, top, w_logical, y_offset):
     top.update_idletasks()
     w, h = S(w_logical), top.winfo_reqheight()
-    px = app.root.winfo_x() + (app.W - w) // 2
-    py = max(S(20), app.root.winfo_y() + S(y_offset))
+    l, t, r, b = work_area(app.root)
+    px = max(l, min(app.root.winfo_x() + (app.W - w) // 2, r - w))
+    py = max(t + S(20), min(app.root.winfo_y() + S(y_offset), b - h - S(12)))
     top.geometry(f"{w}x{h}+{px}+{py}")
 
 
