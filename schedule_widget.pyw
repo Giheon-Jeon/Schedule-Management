@@ -706,6 +706,86 @@ def ensure_categories(data, names, color=None):
             idx += 1
 
 
+def category_usage(data):
+    """카테고리 이름 → 그 카테고리 일정 수. 반복 규칙만 있는 카테고리도 키는 있음(0)."""
+    use = {}
+    for lst in data["items"].values():
+        for it in lst:
+            n = it.get("category")
+            if n:
+                use[n] = use.get(n, 0) + 1
+    for r in data.get("recurring", []):
+        if r.get("category"):
+            use.setdefault(r["category"], 0)
+    return use
+
+
+def category_fallback(names):
+    """삭제한 카테고리의 일정이 옮겨 갈 곳: '기타', 없으면 맨 위 카테고리"""
+    return "기타" if "기타" in names else names[0]
+
+
+def apply_category_edits(data, rows):
+    """카테고리 편집 반영.
+    rows: [{"orig": 원래 이름(새로 추가면 None), "name", "color", "deleted"}] (화면 순서)
+    - 이름을 바꾸면 그 카테고리의 일정 · 반복 규칙 · 메모 섹션 이름도 함께 바뀜
+    - 이미 있는 이름으로 바꾸면 하나로 합침 (색은 위쪽 것)
+    - 삭제한 카테고리의 일정은 '기타'(없으면 맨 위 카테고리)로 옮기고 메모 섹션에서도 뺌
+    반환: (삭제로 옮겨진 일정 수, {원래 이름: 새 이름})"""
+    kept = [r for r in rows if not r.get("deleted")]
+    names = [(r.get("name") or "").strip() for r in kept]
+    if not kept or not all(names):
+        raise ValueError("카테고리는 하나 이상, 이름은 비울 수 없음")
+    cats, seen = [], []
+    for r, n in zip(kept, names):
+        if n not in seen:
+            seen.append(n)
+            cats.append({"name": n, "color": r["color"]})
+    fb = category_fallback(seen)
+    ren, gone = {}, set()
+    for r in rows:
+        o = r.get("orig")
+        if not o:
+            continue
+        if not r.get("deleted"):
+            ren[o] = r["name"].strip()
+        elif o in seen:                      # 지우고 같은 이름을 새로 만든 경우 → 그대로
+            ren[o] = o
+        else:
+            ren[o] = fb
+            gone.add(o)
+    moved = 0
+    for lst in data["items"].values():
+        for it in lst:
+            o = it.get("category")
+            if o in ren:
+                moved += o in gone
+                it["category"] = ren[o]
+    for r in data.get("recurring", []):
+        if r.get("category") in ren:
+            r["category"] = ren[r["category"]]
+
+    def remap(seq):
+        out = []
+        for n in seq:
+            if n in gone:
+                continue
+            n = ren.get(n, n)
+            if n not in out:
+                out.append(n)
+        return out
+
+    data["section_order"] = remap(data.get("section_order", []))
+    data["day_sections"] = remap(data.get("day_sections", []))
+    data["categories"] = cats
+    return moved, {o: n for o, n in ren.items() if o != n}
+
+
+def rolled_week(week_start, old_day, new_day):
+    """날짜가 바뀌었을 때 보여줄 주: '이번 주'를 보고 있었으면 새 이번 주, 다른 주를 보던 중이면 그대로"""
+    return monday_of(new_day) if week_start == monday_of(old_day) else week_start
+
+
 def merge_import(data, plan, week_start):
     """가져오기 계획을 데이터에 반영. 반환: (주간 항목 수, 목록 수)"""
     inweek, other, lists = plan["inweek"], plan["other"], plan["lists"]
@@ -1019,6 +1099,7 @@ class ScheduleWidget:
         except Exception as e:
             log_error("백업 실패", e)
         self.week_start = monday_of(dt.date.today())
+        self._today = dt.date.today()
         self.tab = self.data["window"].get("tab", "week")
         self._drag = {"x": 0, "y": 0}
         self._updating = False
@@ -1055,7 +1136,7 @@ class ScheduleWidget:
         root.after(2000, lambda: self.check_update(manual=False))
         root.after(5000, self._mark_good)
         root.after(1000, self._watch_desktop)
-        self._schedule_midnight()
+        root.after(30000, self._watch_day)
         self._start_hotkey()
         if FALLBACK_MODE:
             self._show_banner("새 버전이 시작 중 오류가 나서 이전 버전으로 실행 중입니다. "
@@ -1098,12 +1179,22 @@ class ScheduleWidget:
         self._geo = [int(x), int(y), int(w), int(h)]
         self.root.geometry(f"{int(w)}x{int(h)}+{int(x)}+{int(y)}")
 
-    def _schedule_midnight(self):
-        """자정이 지나면 '오늘'·D-day 갱신"""
-        now = dt.datetime.now()
-        nxt = dt.datetime.combine(now.date() + dt.timedelta(days=1), dt.time(0, 0, 5))
-        self.root.after(int((nxt - now).total_seconds() * 1000),
-                        lambda: (self.render(keep_scroll=True), self._schedule_midnight()))
+    def _watch_day(self):
+        """날짜가 바뀌면(자정 · 절전에서 깨어남) '오늘' · D-day · 이번 주를 갱신 (30초마다 확인)"""
+        try:
+            self._roll_day(dt.date.today())
+        except Exception as e:
+            log_error("날짜 갱신 오류", e)
+        self.root.after(30000, self._watch_day)
+
+    def _roll_day(self, today):
+        if today == self._today or self._dnd or self._resize:
+            return                    # 끌기 · 크기 조절 중이면 다음 확인 때
+        old, self._today = self._today, today
+        ws = rolled_week(self.week_start, old, today)
+        moved = ws != self.week_start
+        self.week_start = ws
+        self.render(keep_scroll=not moved, focus_today=moved)
 
     # ---------- 위젯 헬퍼 ----------
     def _txt(self, parent, text, cmd, font=None, fg=None, hi=None, bg=None):
@@ -2180,14 +2271,23 @@ class ScheduleWidget:
                 pass
 
     def _bg_menu(self, e):
-        """빈 곳 우클릭: 되돌리기 / 다시 실행"""
+        """빈 곳 우클릭: 되돌리기 / 다시 실행 / 카테고리 관리"""
         h = self.history
         self._popup(e, [
             ("되돌리기" + (f" · {h.undo_stack[-1][0]}" if h.undo_stack else ""), self.undo,
              bool(h.undo_stack), "Ctrl+Z"),
             ("다시 실행" + (f" · {h.redo_stack[-1][0]}" if h.redo_stack else ""), self.redo,
              bool(h.redo_stack), "Ctrl+Y"),
+            None,
+            ("카테고리 관리…", lambda: CategoryDialog(self)),
         ])
+
+    def edit_categories(self, rows):
+        """반환: {원래 이름: 새 이름}"""
+        moved, ren = apply_category_edits(self.data, rows)
+        self._commit("카테고리 편집")
+        self._undoable("카테고리 저장" + (f" · 일정 {moved}개 옮김" if moved else ""))
+        return ren
 
     def _restart(self):
         self._persist()
@@ -2898,24 +2998,15 @@ class ItemDialog:
         tk.Label(inner, text="앞에 [과목] 을 붙이면 색 태그로 표시됩니다",
                  font=app.f_status, bg=C["bg"], fg=C["muted"]).pack(anchor="w", pady=(0, S(10)))
 
-        tk.Label(inner, text="카테고리", font=app.f_act, bg=C["bg"], fg=C["sub"]).pack(anchor="w")
-        cat_frame = tk.Frame(inner, bg=C["bg"])
-        cat_frame.pack(fill="x", pady=(S(6), S(12)))
-        cur = item.get("category") if item else app.data["categories"][0]["name"]
-        self.cat_btns = {}
-        self.cat = cur
-        row = tk.Frame(cat_frame, bg=C["bg"])
-        row.pack(fill="x")
-        for i, c in enumerate(app.data["categories"]):
-            if i and i % 4 == 0:
-                row = tk.Frame(cat_frame, bg=C["bg"])
-                row.pack(fill="x", pady=(S(5), 0))
-            b = tk.Label(row, text=c["name"], font=app.f_act, bg=C["chip_bg"],
-                         fg=C["text"], padx=S(9), pady=S(3), cursor="hand2")
-            b.pack(side="left", padx=(0, S(5)))
-            b.bind("<Button-1>", lambda e, n=c["name"]: self._pick(n))
-            self.cat_btns[c["name"]] = (b, c["color"])
-        self._pick(cur)
+        head = tk.Frame(inner, bg=C["bg"])
+        head.pack(fill="x")
+        tk.Label(head, text="카테고리", font=app.f_act, bg=C["bg"], fg=C["sub"]).pack(side="left")
+        app._txt(head, "편집", self._edit_cats, font=app.f_act, fg=C["accent"],
+                 hi=C["accent_dk"]).pack(side="right")
+        self.cat_frame = tk.Frame(inner, bg=C["bg"])
+        self.cat_frame.pack(fill="x", pady=(S(6), S(12)))
+        self.cat = item.get("category") if item else app.data["categories"][0]["name"]
+        self._build_cats()
 
         self.due = bool(item.get("due")) if item else False
         self.due_btn, self._due_style = _toggle_chip(app, inner, "D-day 표시 (이 날짜가 마감)", self.due)
@@ -2967,6 +3058,40 @@ class ItemDialog:
             on = i in self.weekdays
             b.configure(bg=C["accent"] if on else C["chip_bg"], fg="#ffffff" if on else C["sub"])
 
+    def _build_cats(self):
+        app = self.app
+        for w in self.cat_frame.winfo_children():
+            w.destroy()
+        self.cat_btns = {}
+        row = tk.Frame(self.cat_frame, bg=C["bg"])
+        row.pack(fill="x")
+        for i, c in enumerate(app.data["categories"]):
+            if i and i % 4 == 0:
+                row = tk.Frame(self.cat_frame, bg=C["bg"])
+                row.pack(fill="x", pady=(S(5), 0))
+            b = tk.Label(row, text=c["name"], font=app.f_act, bg=C["chip_bg"],
+                         fg=C["text"], padx=S(9), pady=S(3), cursor="hand2")
+            b.pack(side="left", padx=(0, S(5)))
+            b.bind("<Button-1>", lambda e, n=c["name"]: self._pick(n))
+            self.cat_btns[c["name"]] = (b, c["color"])
+        self._pick(self.cat)
+
+    def _edit_cats(self):
+        CategoryDialog(self.app, on_close=self._cats_changed)
+
+    def _cats_changed(self, ren):
+        """카테고리 관리 창을 닫은 뒤: 고른 카테고리 이름을 따라가고 칩을 다시 그림"""
+        if not self.top.winfo_exists():
+            return
+        names = [c["name"] for c in self.app.data["categories"]]
+        self.cat = ren.get(self.cat, self.cat)
+        if self.cat not in names:
+            self.cat = category_fallback(names)
+        self._build_cats()
+        _place_modal(self.app, self.top, 320, 90)
+        self.top.grab_set()
+        self.entry.focus_set()
+
     def _pick(self, name):
         self.cat = name
         for n, (b, color) in self.cat_btns.items():
@@ -2987,6 +3112,220 @@ class ItemDialog:
         _close_modal(self.top)
         if self.item:
             self.app.delete_item(self.day, self.item)
+
+
+# ------------------------------------------------------------------
+# 카테고리 관리 (추가 · 이름 · 색 · 삭제 · 합치기)
+# ------------------------------------------------------------------
+class CategoryDialog:
+    def __init__(self, app, on_close=None):
+        self.app, self.on_close = app, on_close
+        self.use = category_usage(app.data)
+        self.rows = []
+        self._pal_row = None
+        top, wrap = _modal(app)
+        self.top = top
+        _accent_head(wrap, app, "카테고리 관리")
+
+        inner = tk.Frame(wrap, bg=C["bg"])
+        inner.pack(fill="both", expand=True, padx=S(16), pady=S(14))
+        tk.Label(inner, text="색 칸을 누르면 색을 바꿀 수 있습니다", font=app.f_status,
+                 bg=C["bg"], fg=C["muted"]).pack(anchor="w", pady=(0, S(8)))
+        self.box = tk.Frame(inner, bg=C["bg"])
+        self.box.pack(fill="x")
+        for c in app.data["categories"]:
+            self._add_row(c["name"], c["color"], c["name"])
+
+        tools = tk.Frame(inner, bg=C["bg"])
+        tools.pack(fill="x", pady=(S(4), 0))
+        app._txt(tools, "＋ 새 카테고리", self._new, font=app.f_act_b, fg=C["accent"],
+                 hi=C["accent_dk"]).pack(side="left")
+        self.btn_clean = app._txt(tools, "", self._clean, font=app.f_act, fg=C["sub"])
+        self.msg = tk.Label(inner, text="", font=app.f_status, bg=C["bg"], fg=C["muted"],
+                            wraplength=S(288), justify="left", anchor="w")
+        self.msg.pack(fill="x", pady=(S(10), S(14)))
+
+        btns = tk.Frame(inner, bg=C["bg"])
+        btns.pack(fill="x")
+        _dbtn(app, btns, "취소", self._close, C["chip_bg"], C["text"]).pack(
+            side="right", padx=(S(6), 0))
+        _dbtn(app, btns, "저장", self._save, C["accent"], "#ffffff").pack(side="right")
+        self._refresh()
+        top.bind("<Return>", lambda e: self._save())
+        top.bind("<Escape>", lambda e: self._close())
+
+    # ----- 줄 -----
+    def _add_row(self, name, color, orig):
+        app = self.app
+        r = {"orig": orig, "color": color, "deleted": False}
+        f = tk.Frame(self.box, bg=C["bg"])
+        f.pack(fill="x", pady=(0, S(6)))
+        line = tk.Frame(f, bg=C["bg"])
+        line.pack(fill="x")
+        sw = tk.Frame(line, bg=color, width=S(20), height=S(20), cursor="hand2",
+                      highlightthickness=0)
+        sw.pack(side="left")
+        sw.pack_propagate(False)
+        sw.bind("<Button-1>", lambda e: self._toggle_palette(r))
+        dl = app._txt(line, "삭제", lambda: self._toggle_del(r), font=app.f_act,
+                      fg=C["muted"], hi=C["danger_fg"])
+        dl.pack(side="right", padx=(S(8), 0))
+        info = tk.Label(line, text="", font=app.f_status, bg=C["bg"], fg=C["muted"],
+                        width=5, anchor="e")
+        info.pack(side="right")
+        e = tk.Entry(line, font=app.f_item, relief="flat", bd=0, width=1,
+                     highlightthickness=1, highlightbackground=C["field_bd"],
+                     highlightcolor=C["accent"], disabledbackground=C["sep"],
+                     disabledforeground=C["muted"])
+        e.pack(side="left", fill="x", expand=True, padx=(S(8), S(4)), ipady=S(4))
+        e.insert(0, name)
+        e.bind("<KeyRelease>", lambda ev: self._refresh(refit=False))
+        r.update(frame=f, swatch=sw, entry=e, info=info, delbtn=dl, pal=None)
+        self.rows.append(r)
+        self._style_row(r)
+        return r
+
+    def _style_row(self, r):
+        if r["deleted"]:
+            r["entry"].configure(state="disabled")
+            r["swatch"].configure(bg=C["done"])
+            r["delbtn"].configure(text="복구")
+            r["info"].configure(text="삭제됨", fg=C["danger_fg"])
+        else:
+            r["entry"].configure(state="normal")
+            r["swatch"].configure(bg=r["color"])
+            r["delbtn"].configure(text="삭제")
+            if r["orig"] is None:
+                r["info"].configure(text="새로", fg=C["accent"])
+            else:
+                n = self.use.get(r["orig"])
+                r["info"].configure(text=f"{n}개" if n else ("반복" if n == 0 else "안 씀"),
+                                    fg=C["muted"])
+
+    def _toggle_del(self, r):
+        if r["orig"] is None:                  # 방금 추가한 줄은 그냥 없앰
+            r["frame"].destroy()
+            self.rows.remove(r)
+            if self._pal_row is r:
+                self._pal_row = None
+        else:
+            r["deleted"] = not r["deleted"]
+            if r["deleted"] and self._pal_row is r:
+                self._close_palette()
+            self._style_row(r)
+        self._refresh()
+
+    # ----- 색 고르기 -----
+    def _toggle_palette(self, r):
+        if r["deleted"]:
+            return
+        same = self._pal_row is r
+        self._close_palette()
+        if not same:
+            pal = tk.Frame(r["frame"], bg=C["bg"])
+            pal.pack(fill="x", pady=(S(6), S(2)))
+            for col in IMPORT_PALETTE:
+                on = col.lower() == r["color"].lower()
+                b = tk.Frame(pal, bg=col, width=S(20), height=S(20), cursor="hand2",
+                             highlightthickness=S(2) if on else 0,
+                             highlightbackground=C["title"], highlightcolor=C["title"])
+                b.pack(side="left", padx=(0, S(5)))
+                b.bind("<Button-1>", lambda e, col=col: self._set_color(r, col))
+            r["pal"] = pal
+            self._pal_row = r
+        self._refit()
+
+    def _close_palette(self):
+        r = self._pal_row
+        if r is not None and r["pal"] is not None and r["pal"].winfo_exists():
+            r["pal"].destroy()
+        if r is not None:
+            r["pal"] = None
+        self._pal_row = None
+
+    def _set_color(self, r, col):
+        r["color"] = col
+        self._close_palette()
+        self._style_row(r)
+        self._refit()
+
+    # ----- 추가 · 정리 -----
+    def _new(self):
+        used = {r["color"].lower() for r in self.rows}
+        col = next((c for c in IMPORT_PALETTE if c.lower() not in used),
+                   IMPORT_PALETTE[len(self.rows) % len(IMPORT_PALETTE)])
+        r = self._add_row("", col, None)
+        self._refresh()
+        r["entry"].focus_set()
+
+    def _unused(self):
+        return [r for r in self.rows
+                if r["orig"] is not None and not r["deleted"] and r["orig"] not in self.use]
+
+    def _clean(self):
+        for r in self._unused():
+            r["deleted"] = True
+            self._style_row(r)
+        self._refresh()
+
+    # ----- 안내 문구 -----
+    def _rows_out(self):
+        return [{"orig": r["orig"], "name": r["entry"].get().strip(), "color": r["color"],
+                 "deleted": r["deleted"]}
+                for r in self.rows if r["orig"] is not None or r["entry"].get().strip()]
+
+    def _refresh(self, refit=True):
+        n = len(self._unused())
+        if n:
+            self.btn_clean.configure(text=f"안 쓰는 것 정리 ({n})")
+            self.btn_clean.pack(side="right")
+        else:
+            self.btn_clean.pack_forget()
+        rows = self._rows_out()
+        kept = [x["name"] for x in rows if not x["deleted"] and x["name"]]
+        moving = sum(self.use.get(x["orig"]) or 0 for x in rows
+                     if x["deleted"] and x["orig"] not in kept)
+        dup = len(kept) != len(set(kept))
+        tips, warn = [], False
+        if moving and kept:
+            tips.append(f"삭제하면 쓰던 일정 {moving}개는 '{category_fallback(kept)}'(으)로 옮겨집니다")
+            warn = True
+        if dup:
+            tips.append("이름이 같은 카테고리는 저장할 때 하나로 합쳐집니다")
+            warn = True
+        if not tips:
+            tips.append("이름을 바꾸면 그 카테고리의 일정과 메모 섹션 이름도 함께 바뀝니다")
+        self.msg.configure(text="\n".join(tips), fg=C["warn_fg"] if warn else C["muted"])
+        if refit:
+            self._refit()
+
+    def _refit(self):
+        _place_modal(self.app, self.top, 320, 60)
+
+    # ----- 저장 · 닫기 -----
+    def _save(self):
+        rows = self._rows_out()
+        bad = [r for r in self.rows if r["orig"] is not None and not r["deleted"]
+               and not r["entry"].get().strip()]
+        for r in self.rows:
+            r["entry"].configure(highlightbackground=C["danger_fg"] if r in bad else C["field_bd"])
+        if bad:
+            self.msg.configure(text="이름을 비울 수 없습니다", fg=C["danger_fg"])
+            return
+        if not any(not x["deleted"] for x in rows):
+            self.msg.configure(text="카테고리가 하나는 있어야 합니다", fg=C["danger_fg"])
+            return
+        before = [{"orig": c["name"], "name": c["name"], "color": c["color"], "deleted": False}
+                  for c in self.app.data["categories"]]
+        ren = {}
+        if rows != before:
+            ren = self.app.edit_categories(rows)
+        self._close(ren)
+
+    def _close(self, ren=None):
+        _close_modal(self.top)
+        if self.on_close:
+            self.on_close(ren or {})
 
 
 def main():

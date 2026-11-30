@@ -405,5 +405,163 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(len(h.undo_stack), 5)
 
 
+class CategoryTest(unittest.TestCase):
+    def setUp(self):
+        self.d = imported(sample_note())
+        self.d["items"].setdefault(sw.iso(TODAY), []).append(
+            {"id": "x", "text": "헬스", "category": "운동", "done": False})
+        sw.add_recurring(self.d, "수업", "학교 일정", [0], TODAY)
+
+    def rows(self, **change):
+        out = []
+        for c in self.d["categories"]:
+            r = {"orig": c["name"], "name": c["name"], "color": c["color"], "deleted": False}
+            r.update(change.get(c["name"], {}))
+            out.append(r)
+        return out
+
+    def cats_of(self, name):
+        return [it for lst in self.d["items"].values() for it in lst if it.get("category") == name]
+
+    def test_rename_follows_items_rules_and_sections(self):
+        n = len(self.cats_of("학교 일정"))
+        moved, ren = sw.apply_category_edits(self.d, self.rows(**{"학교 일정": {"name": "학교"}}))
+        self.assertEqual((moved, ren), (0, {"학교 일정": "학교"}))
+        self.assertEqual(len(self.cats_of("학교")), n)
+        self.assertEqual(self.d["recurring"][0]["category"], "학교")
+        self.assertIn("학교", self.d["section_order"])
+        self.assertNotIn("학교 일정", self.d["section_order"])
+        self.assertIn("[ 학교 ]", sw.export_note(self.d, WS))
+
+    def test_delete_moves_items_to_etc(self):
+        moved, _ = sw.apply_category_edits(self.d, self.rows(운동={"deleted": True}))
+        self.assertEqual(moved, 1)
+        self.assertNotIn("운동", [c["name"] for c in self.d["categories"]])
+        self.assertEqual(len(self.cats_of("기타")), 1)
+
+    def test_merge_same_name(self):
+        n = len(self.cats_of("동아리")) + len(self.cats_of("운동"))
+        sw.apply_category_edits(self.d, self.rows(운동={"name": "동아리"}))
+        names = [c["name"] for c in self.d["categories"]]
+        self.assertEqual(names.count("동아리"), 1)
+        self.assertEqual(len(self.cats_of("동아리")), n)
+
+    def test_add_recolor_and_guards(self):
+        rows = self.rows(공부={"color": "#000000"}) + [
+            {"orig": None, "name": "알바", "color": "#ec4899", "deleted": False}]
+        sw.apply_category_edits(self.d, rows)
+        cats = {c["name"]: c["color"] for c in self.d["categories"]}
+        self.assertEqual((cats["공부"], cats["알바"]), ("#000000", "#ec4899"))
+        with self.assertRaises(ValueError):
+            sw.apply_category_edits(self.d, [dict(r, deleted=True) for r in self.rows()])
+        with self.assertRaises(ValueError):
+            sw.apply_category_edits(self.d, self.rows(공부={"name": "  "}))
+
+    def test_usage_counts_rules(self):
+        use = sw.category_usage(self.d)
+        self.assertEqual(use["운동"], 1)
+        self.assertIn("학교 일정", use)
+        self.assertNotIn("업무", use)
+
+
+class DayRollTest(unittest.TestCase):
+    def test_monday_rollover(self):
+        sun = WS + dt.timedelta(days=6)
+        mon = sun + dt.timedelta(days=1)
+        self.assertEqual(sw.rolled_week(WS, sun, mon), mon)            # 이번 주 보던 중 → 새 주
+        self.assertEqual(sw.rolled_week(WS - dt.timedelta(weeks=1), sun, mon),
+                         WS - dt.timedelta(weeks=1))                      # 다른 주 보던 중 → 그대로
+        self.assertEqual(sw.rolled_week(WS, WS, WS + dt.timedelta(days=1)), WS)
+
+
+class WidgetSmokeTest(unittest.TestCase):
+    """실제 위젯 화면을 (보이지 않게) 띄워 주요 화면을 한 번씩 그려 봄 — 새로고침 전에
+    화면 코드가 시작하다 죽는 버그를 잡기 위함. 데이터는 임시 폴더에만 씀."""
+
+    def setUp(self):
+        try:
+            import tkinter as tk
+            self.root = tk.Tk()
+        except Exception as e:
+            self.skipTest(f"화면 없음: {e}")
+        self.root.withdraw()
+        self.tmp = tempfile.mkdtemp()
+        names = ("DATA_DIR", "DATA_FILE", "BACKUP_DIR", "FALLBACK_DIR", "LOG_FILE")
+        self.saved = {k: getattr(sw, k) for k in names}
+        self.saved_fn = {k: getattr(sw, k) for k in ("_modal", "_place_modal")}
+        sw.DATA_DIR = self.tmp
+        sw.DATA_FILE = os.path.join(self.tmp, "schedule.json")
+        sw.BACKUP_DIR = os.path.join(self.tmp, "backups")
+        sw.FALLBACK_DIR = os.path.join(self.tmp, "fallback")
+        sw.LOG_FILE = os.path.join(self.tmp, "error.log")
+        modal, place = self.saved_fn["_modal"], self.saved_fn["_place_modal"]
+
+        def hidden_modal(app):                    # 대화상자도 화면에 안 보이게
+            top, wrap = modal(app)
+            top.attributes("-alpha", 0.0)
+            return top, wrap
+
+        def offscreen_place(app, top, w, y):
+            place(app, top, w, y)
+            top.geometry("+-20000+-20000")
+        sw._modal, sw._place_modal = hidden_modal, offscreen_place
+
+        class Quiet(sw.ScheduleWidget):           # 단축키 · 업데이트 · 바탕화면 감시는 끔
+            def _start_hotkey(self): pass
+            def _watch_desktop(self): pass
+            def check_update(self, manual=False): pass
+            def _mark_good(self): pass
+            def _place_window(self):
+                super()._place_window()
+                self._set_geo(-20000, -20000, self.W, self._geo[3])
+        self.Quiet = Quiet
+
+    def tearDown(self):
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+        for k, v in list(self.saved.items()) + list(self.saved_fn.items()):
+            setattr(sw, k, v)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_widget_screens(self):
+        import tkinter as tk
+        self.assertNotEqual(sw.DATA_FILE, self.saved["DATA_FILE"])
+        app = self.Quiet(self.root)
+        app.apply_import(sample_note(), WS)
+        app.save_item(TODAY, None, "헬스", "운동", False, [TODAY.weekday()])
+        app.shift_week(1)
+        app.shift_week(-1)
+        app.goto_today()
+        app.set_tab("lists")
+        app.set_tab("week")
+        app.toggle_compact()
+        app.toggle_compact()
+        app.undo()
+        app.redo()
+        app._roll_day(TODAY + dt.timedelta(days=7))
+        self.assertEqual(app.week_start, WS + dt.timedelta(days=7))
+        app._roll_day(TODAY)
+        it = app.data["items"][sw.iso(TODAY)][0]
+        dlg = sw.ItemDialog(app, TODAY, it)
+        cats = sw.CategoryDialog(app, on_close=dlg._cats_changed)
+        cats._new()
+        cats.rows[-1]["entry"].insert(0, "알바")
+        cats._toggle_palette(cats.rows[0])
+        cats._set_color(cats.rows[0], sw.IMPORT_PALETTE[3])
+        cats._clean()
+        cats._save()
+        self.assertIn("알바", [c["name"] for c in app.data["categories"]])
+        self.assertIn(dlg.cat, [c["name"] for c in app.data["categories"]])
+        dlg._save()
+        for T in (sw.ImportDialog, sw.ExportDialog):
+            w = T(app)
+            sw._close_modal(w.top)
+        self.root.update_idletasks()
+        self.assertFalse(os.path.exists(sw.LOG_FILE), "error.log 에 기록됨")
+        self.assertTrue(os.path.exists(sw.DATA_FILE))
+
+
 if __name__ == "__main__":
     unittest.main()
