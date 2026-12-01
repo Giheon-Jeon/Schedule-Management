@@ -10,7 +10,7 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 ![Windows](https://img.shields.io/badge/Windows-11-0078D4)
 ![외부 의존성](https://img.shields.io/badge/%EC%99%B8%EB%B6%80_%EC%9D%98%EC%A1%B4%EC%84%B1-0%EA%B0%9C-22C55E)
 ![메모리](https://img.shields.io/badge/%EB%A9%94%EB%AA%A8%EB%A6%AC-%EC%95%BD_45MB-6366F1)
-![테스트](https://img.shields.io/badge/%ED%85%8C%EC%8A%A4%ED%8A%B8-unittest_43%EA%B0%9C-0EA5E9)
+![테스트](https://img.shields.io/badge/%ED%85%8C%EC%8A%A4%ED%8A%B8-unittest_45%EA%B0%9C-0EA5E9)
 
 **[⚡ 바로 설치](#-지금-설치하기)** · [사용 방법](#-사용-방법) · [메모 작성 규칙](#-메모-작성-규칙) · [기술 스택](#-기술-스택) · [문제 해결](#-문제-해결)
 
@@ -169,7 +169,7 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 | 저장 | **JSON** | 사람이 읽을 수 있는 한 파일 · 원자적 저장 + 매일 백업 |
 | 자동 시작 | **시작프로그램 바로가기** | 관리자 권한 불필요 |
 | 업데이트 | **Git** (`pull --ff-only`) | 코드가 바뀌면 컴파일 + 테스트를 통과할 때만 재시작 |
-| 테스트 | **unittest** | 메모 파서 · 메모 왕복 · 백업/복구 · 반복 일정 · 실행 취소 · 카테고리 · 자동 실행 · 위젯 화면 등 43개 |
+| 테스트 | **unittest** | 메모 파서 · 메모 왕복 · 백업/복구 · 반복 일정 · 실행 취소 · 카테고리 · 자동 실행 · 위젯 화면 · 업데이트 등 45개 |
 | 설치 | **PowerShell + winget** | 한 줄 설치, Python · Git이 없으면 설치까지 |
 
 ### 어떻게 동작하나요?
@@ -195,7 +195,7 @@ flowchart LR
 | 일정 파일이 깨짐 | 지우지 않고 `schedule.corrupt-*.json` 으로 남기고, 최신 백업에서 자동 복구 + 안내 표시 |
 | 화면에 안 보이는 오류 | 전부 `data/error.log` 에 기록 |
 | 새 버전이 테스트 실패 | 재시작하지 않고 지금 버전 유지 |
-| 새 버전이 시작하다 죽음 | 마지막으로 정상 동작한 버전(`data/fallback/`)이 대신 실행 + 빨간 안내 |
+| 새 버전이 시작하다 죽음 | 마지막으로 정상 동작한 버전(`data/fallback/`)이 대신 실행 + 빨간 안내 (코드를 불러오지도 못하는 경우 포함) |
 | 같은 위젯을 두 번 실행 | 두 번째는 뜨지 않음 |
 
 > [!NOTE]
@@ -295,14 +295,32 @@ flowchart LR
 
 ```text
 Schedule-Management/
-├─ schedule_widget.pyw     위젯 본체 (화면 · 메모 파서 · 내보내기 · 업데이트)
+├─ schedule_widget.pyw     실행 파일 (widget 패키지를 불러와 시작)
+├─ widget/                 위젯 코드
+│  ├─ config.py            경로 · 화면 상수 · 색
+│  ├─ storage.py           저장 · 불러오기 · 매일 백업 · 오류 기록
+│  ├─ model.py             일정 데이터 조작 (옮기기 · 이월 · 반복 · 카테고리 · 실행 취소)
+│  ├─ notes.py             Sticky Notes 메모 ↔ 일정 (해석 · 가져오기 · 내보내기)
+│  ├─ winapi.py            Windows 연동 (DPI · 중복 실행 방지 · 자동 실행)
+│  ├─ updater.py           새 버전 반영 (git · 코드 검사 · 이전 버전 보관)
+│  ├─ main.py              시작 순서
+│  └─ ui/                  화면
+│     ├─ app.py            위젯 본체 · 화면 뼈대 (아래 기능 묶음을 합침)
+│     ├─ views.py          그리기 (주간 · 작게 보기 · 전체 목록)
+│     ├─ actions.py        항목 동작 · 우클릭 메뉴 · 실행 취소
+│     ├─ dragdrop.py       끌어서 옮기기
+│     ├─ window.py         창 위치 · 크기 조절 · Win+D · 단축키
+│     ├─ feedback.py       알림줄 · 배너
+│     ├─ background.py     업데이트 · 자동 실행 · 클립보드 확인
+│     ├─ kit.py            공통 부품 (버튼 · 배지 · 스크롤바)
+│     └─ modal.py, dialogs.py, import_export.py, categories.py   대화상자
 ├─ install.ps1             한 줄 설치 스크립트
 ├─ setup.bat               설치: GitHub 연결 + 자동 시작 등록 + 실행
 ├─ start_widget.bat        지금 바로 실행
 ├─ update.bat              수동 업데이트
 ├─ install_autostart.bat   자동 시작만 등록
 ├─ uninstall_autostart.bat 자동 시작 해제
-├─ tests/test_widget.py    테스트 43개
+├─ tests/test_widget.py    테스트 45개
 ├─ docs/                   README 스크린샷
 └─ data/                   내 일정 — Git에 안 올라감
    ├─ schedule.json
