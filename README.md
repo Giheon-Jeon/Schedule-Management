@@ -10,7 +10,7 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 ![Windows](https://img.shields.io/badge/Windows-11-0078D4)
 ![외부 의존성](https://img.shields.io/badge/%EC%99%B8%EB%B6%80_%EC%9D%98%EC%A1%B4%EC%84%B1-0%EA%B0%9C-22C55E)
 ![메모리](https://img.shields.io/badge/%EB%A9%94%EB%AA%A8%EB%A6%AC-%EC%95%BD_45MB-6366F1)
-![테스트](https://img.shields.io/badge/%ED%85%8C%EC%8A%A4%ED%8A%B8-unittest_39%EA%B0%9C-0EA5E9)
+![테스트](https://img.shields.io/badge/%ED%85%8C%EC%8A%A4%ED%8A%B8-unittest_43%EA%B0%9C-0EA5E9)
 
 **[⚡ 바로 설치](#-지금-설치하기)** · [사용 방법](#-사용-방법) · [메모 작성 규칙](#-메모-작성-규칙) · [기술 스택](#-기술-스택) · [문제 해결](#-문제-해결)
 
@@ -53,7 +53,8 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 ### 2️⃣ Sticky Notes 메모 가져오기
 
 1. Sticky Notes에서 메모 전체 선택 후 복사 — <kbd>Ctrl</kbd>+<kbd>A</kbd> → <kbd>Ctrl</kbd>+<kbd>C</kbd>
-2. 위젯 아래쪽 **`메모 · 가져오기`** 클릭 (복사한 내용이 자동으로 채워짐)
+2. 위젯에 마우스를 올리면 **`클립보드에 메모가 있어요 · 가져오기`** 알림이 뜸 → `가져오기`
+   (또는 아래쪽 **`메모 · 가져오기`** 클릭 — 복사한 내용이 자동으로 채워짐)
 3. 넣을 주를 고르고 (`이번 주` / `다음 주`) — 인식된 항목을 **미리보기로 확인**
 4. **`적용`**
 
@@ -71,6 +72,7 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 | 매주 반복 | 일정 추가/편집 창의 `매주 반복`에서 요일 선택 |
 | 반복 그만하기 · 이번만 빼기 | 반복 항목 우클릭 → `반복 끝내기` / `이번만 삭제` |
 | 방금 한 일 취소 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> (다시: <kbd>Ctrl</kbd>+<kbd>Y</kbd>) · 아래 알림줄의 `되돌리기` · 빈 곳 우클릭 |
+| 자동 실행 켜기 · 끄기 | 빈 곳 우클릭 → `Windows 시작 시 자동 실행` |
 | 카테고리 이름 · 색 바꾸기 | 일정 편집 창의 카테고리 `편집` · 빈 곳 우클릭 → `카테고리 관리` |
 | 못 끝낸 일 오늘로 | 위쪽 노란 막대의 `오늘로 옮기기` |
 | 일정 추가 | 날짜 오른쪽 `＋` |
@@ -167,7 +169,7 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 | 저장 | **JSON** | 사람이 읽을 수 있는 한 파일 · 원자적 저장 + 매일 백업 |
 | 자동 시작 | **시작프로그램 바로가기** | 관리자 권한 불필요 |
 | 업데이트 | **Git** (`pull --ff-only`) | 코드가 바뀌면 컴파일 + 테스트를 통과할 때만 재시작 |
-| 테스트 | **unittest** | 메모 파서 · 메모 왕복 · 백업/복구 · 반복 일정 · 실행 취소 · 카테고리 · 위젯 화면 등 39개 |
+| 테스트 | **unittest** | 메모 파서 · 메모 왕복 · 백업/복구 · 반복 일정 · 실행 취소 · 카테고리 · 자동 실행 · 위젯 화면 등 43개 |
 | 설치 | **PowerShell + winget** | 한 줄 설치, Python · Git이 없으면 설치까지 |
 
 ### 어떻게 동작하나요?
@@ -261,7 +263,7 @@ flowchart LR
 
 <br>
 
-- 자동 시작만 끄기: `uninstall_autostart.bat`
+- 자동 시작만 끄기: 위젯 빈 곳 우클릭 → `Windows 시작 시 자동 실행` 체크 해제 (또는 `uninstall_autostart.bat`)
 - 완전히 지우기: 위젯을 끄고 `uninstall_autostart.bat` 실행 → 설치 폴더 삭제
   (한 줄 설치를 썼다면 `%LOCALAPPDATA%\ScheduleWidget`)
 
@@ -300,7 +302,7 @@ Schedule-Management/
 ├─ update.bat              수동 업데이트
 ├─ install_autostart.bat   자동 시작만 등록
 ├─ uninstall_autostart.bat 자동 시작 해제
-├─ tests/test_widget.py    테스트 39개
+├─ tests/test_widget.py    테스트 43개
 ├─ docs/                   README 스크린샷
 └─ data/                   내 일정 — Git에 안 올라감
    ├─ schedule.json

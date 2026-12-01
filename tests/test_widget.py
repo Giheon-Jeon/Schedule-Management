@@ -488,7 +488,8 @@ class WidgetSmokeTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         names = ("DATA_DIR", "DATA_FILE", "BACKUP_DIR", "FALLBACK_DIR", "LOG_FILE")
         self.saved = {k: getattr(sw, k) for k in names}
-        self.saved_fn = {k: getattr(sw, k) for k in ("_modal", "_place_modal")}
+        self.saved_fn = {k: getattr(sw, k) for k in ("_modal", "_place_modal", "startup_dir")}
+        sw.startup_dir = lambda: os.path.join(self.tmp, "startup")   # 실제 시작프로그램은 안 건드림
         sw.DATA_DIR = self.tmp
         sw.DATA_FILE = os.path.join(self.tmp, "schedule.json")
         sw.BACKUP_DIR = os.path.join(self.tmp, "backups")
@@ -511,6 +512,13 @@ class WidgetSmokeTest(unittest.TestCase):
             def _watch_desktop(self): pass
             def check_update(self, manual=False): pass
             def _mark_good(self): pass
+            # 실제 클립보드는 건드리지 않음 (테스트용 가짜 클립보드)
+            fake_clip = ""
+            def copy_to_clipboard(self, text):
+                self._remember_clip(text)
+                self.fake_clip = text
+            def _clip_text(self):
+                return self.fake_clip
             def _place_window(self):
                 super()._place_window()
                 self._set_geo(-20000, -20000, self.W, self._geo[3])
@@ -529,6 +537,8 @@ class WidgetSmokeTest(unittest.TestCase):
         import tkinter as tk
         self.assertNotEqual(sw.DATA_FILE, self.saved["DATA_FILE"])
         app = self.Quiet(self.root)
+        app.root.clipboard_get = lambda: app._clip_text()
+        app.root.clipboard_clear = app.root.clipboard_append = lambda *a, **k: None
         app.apply_import(sample_note(), WS)
         app.save_item(TODAY, None, "헬스", "운동", False, [TODAY.weekday()])
         app.shift_week(1)
@@ -555,12 +565,76 @@ class WidgetSmokeTest(unittest.TestCase):
         self.assertIn("알바", [c["name"] for c in app.data["categories"]])
         self.assertIn(dlg.cat, [c["name"] for c in app.data["categories"]])
         dlg._save()
+        # 자동 실행: 꺼져 있으면 알림줄로 '켜기' 제안
+        app._hide_snack()
+        app._check_autostart()
+        self.assertEqual(app.snack_btn.cget("text"), "켜기")
+        app._hide_snack()
+        # 클립보드 메모: 새 메모면 한 번만 제안, 가져온 메모 · 내가 보낸 메모는 제안 안 함
+        note2 = sample_note().replace("영어 단어", "영어 단어 2회독")
+        app.fake_clip = note2
+        app._clip_at = 0
+        app._clip_check()
+        self.assertEqual(app.snack_btn.cget("text"), "가져오기")
+        app._hide_snack()
+        app._clip_at = 0
+        app._clip_check()
+        self.assertIsNone(app._snack_job)
+        app.fake_clip = sample_note()
+        app._clip_at = 0
+        app._clip_check()
+        self.assertIsNone(app._snack_job)
+        sw.ExportDialog(app).top.destroy()
+        app._clip_at = 0
+        app._clip_check()
+        self.assertIsNone(app._snack_job)
         for T in (sw.ImportDialog, sw.ExportDialog):
             w = T(app)
             sw._close_modal(w.top)
         self.root.update_idletasks()
         self.assertFalse(os.path.exists(sw.LOG_FILE), "error.log 에 기록됨")
         self.assertTrue(os.path.exists(sw.DATA_FILE))
+
+
+class ClipNoteTest(unittest.TestCase):
+    def test_looks_like_note(self):
+        self.assertTrue(sw.looks_like_note(sample_note()))
+        self.assertTrue(sw.looks_like_note("---- [방학 계획] ----\n⦁ 운전면허"))
+        self.assertFalse(sw.looks_like_note("그냥 복사한 글\n- 항목 하나"))
+        self.assertFalse(sw.looks_like_note("====== [ 빈 섹션 ] ======\n"))
+        self.assertFalse(sw.looks_like_note(""))
+
+    def test_clip_key_ignores_newline_style(self):
+        a = sample_note()
+        self.assertEqual(sw.clip_key(a), sw.clip_key(a.replace("\n", "\r\n") + "\n\n"))
+        self.assertNotEqual(sw.clip_key(a), sw.clip_key(a + "x"))
+
+
+class AutostartTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.saved = sw.startup_dir
+        sw.startup_dir = lambda: self.tmp
+
+    def tearDown(self):
+        sw.startup_dir = self.saved
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_state(self):
+        self.assertEqual(sw.autostart_state(), "off")
+        with open(sw.autostart_lnk(), "wb") as f:
+            f.write(b"xx" + sw.SCRIPT.upper().encode("utf-16-le") + b"yy")
+        self.assertEqual(sw.autostart_state(), "on")
+        with open(sw.autostart_lnk(), "wb") as f:
+            f.write(r"C:\other\schedule_widget.pyw".encode("utf-16-le"))
+        self.assertEqual(sw.autostart_state(), "other")
+        self.assertTrue(sw.write_autostart(False))
+        self.assertEqual(sw.autostart_state(), "off")
+
+    @unittest.skipUnless(os.name == "nt", "Windows 전용")
+    def test_real_shortcut(self):
+        self.assertTrue(sw.write_autostart(True))
+        self.assertEqual(sw.autostart_state(), "on")
 
 
 if __name__ == "__main__":

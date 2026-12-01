@@ -371,6 +371,58 @@ def script_compiles():
         return False
 
 
+AUTOSTART_NAME = "ScheduleWidget.lnk"
+
+
+def startup_dir():
+    """현재 사용자의 '시작프로그램' 폴더 (설치 스크립트의 SpecialFolders('Startup') 와 같은 곳)"""
+    try:
+        buf = ctypes.create_unicode_buffer(520)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 7, None, 0, buf) == 0 and buf.value:
+            return buf.value                                  # CSIDL_STARTUP
+    except Exception:
+        pass
+    return os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows",
+                        "Start Menu", "Programs", "Startup")
+
+
+def autostart_lnk():
+    return os.path.join(startup_dir(), AUTOSTART_NAME)
+
+
+def autostart_state():
+    """'on' = 이 폴더의 위젯을 자동 실행 / 'other' = 다른 폴더의 위젯을 실행 / 'off' = 없음"""
+    try:
+        with open(autostart_lnk(), "rb") as f:
+            raw = f.read()
+    except OSError:
+        return "off"
+    # 바로가기의 인수에 스크립트 경로가 UTF-16 으로 들어 있음 (영문 대소문자 무시)
+    return "on" if SCRIPT.encode("utf-16-le").lower() in raw.lower() else "other"
+
+
+def write_autostart(on):
+    """자동 실행 바로가기 만들기/지우기. 성공하면 True"""
+    p = autostart_lnk()
+    if not on:
+        if os.path.exists(p):
+            os.remove(p)
+        return True
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:SW_LNK);"
+          "$s.TargetPath=$env:SW_EXE;$s.Arguments=$env:SW_ARGS;"
+          "$s.WorkingDirectory=$env:SW_DIR;$s.WindowStyle=7;"
+          "$s.Description='Weekly Schedule Widget';$s.Save()")
+    env = dict(os.environ, SW_LNK=p, SW_EXE=pythonw_exe(), SW_ARGS=f'"{SCRIPT}"', SW_DIR=APP_DIR)
+    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+                        "Bypass", "-Command", ps], env=env, capture_output=True, text=True,
+                       timeout=30, creationflags=CREATE_NO_WINDOW)
+    if r.returncode != 0 or not os.path.exists(p):
+        log_error("자동 실행 바로가기를 만들지 못함\n" + (r.stderr or "")[-1500:])
+        return False
+    return True
+
+
 def pythonw_exe():
     exe = sys.executable
     cand = os.path.join(os.path.dirname(exe), "pythonw.exe")
@@ -939,6 +991,23 @@ def move_list_item(src, item, dst, index):
 #   완료 체크·옮기기·메모 내보내기가 보통 항목과 똑같이 동작
 # ------------------------------------------------------------------
 REPEAT_MARK = "(매주)"
+_RE_NOTE_HEAD = re.compile(r"^\s*(?:={3,}|-{3,})\s*\[[^\]\n]+\]", re.M)
+
+
+def clip_key(text):
+    """클립보드 내용 비교용 짧은 지문 (줄바꿈 · 앞뒤 공백 차이는 무시)"""
+    t = (text or "").replace("\r\n", "\n").strip()
+    return hashlib.sha1(t.encode("utf-8")).hexdigest()[:16]
+
+
+def looks_like_note(text):
+    """'====== [ 섹션 ] ======' 같은 머리줄이 있고 일정이 하나라도 읽히면 메모로 봄"""
+    if not text or len(text) > 50000 or not _RE_NOTE_HEAD.search(text):
+        return False
+    r = parse_sticky_note(text)
+    return bool(r["weekday"] or r["dated"] or r["lists"])
+
+
 _RE_REPEAT = re.compile(r"\s*\((?:매주|반복)\)\s*$")
 
 
@@ -1114,6 +1183,8 @@ class ScheduleWidget:
         self._summon_prev_fg = None
         self._summon_own = False
         self._watch_logged = False
+        self._clip_at = 0.0
+        self._clip_seen = set()
 
         root.overrideredirect(True)
         root.configure(bg=C["frame"])
@@ -1130,11 +1201,14 @@ class ScheduleWidget:
         root.bind("<Button-1>", self._take_focus, add="+")
         root.bind("<Button-3>", self._bg_menu)
         root.bind("<Escape>", self._dnd_cancel)
+        root.bind("<Enter>", self._clip_check, add="+")       # 마우스를 올리거나
+        root.bind("<FocusIn>", self._clip_check, add="+")     # 위젯을 누르면 클립보드 확인
         root.protocol("WM_DELETE_WINDOW", self.quit)
         root.report_callback_exception = self._on_tk_error
         root.after(150, self._scroll_to_today)
         root.after(2000, lambda: self.check_update(manual=False))
         root.after(5000, self._mark_good)
+        root.after(1500, self._check_autostart)
         root.after(1000, self._watch_desktop)
         root.after(30000, self._watch_day)
         self._start_hotkey()
@@ -1781,9 +1855,14 @@ class ScheduleWidget:
     def _popup(self, e, entries):
         m = tk.Menu(self.root, tearoff=0, font=self.f_act, bg=C["bg"], fg=C["text"],
                     activebackground=C["accent"], activeforeground="#ffffff")
+        m._vars = []
         for ent in entries:
             if ent is None:
                 m.add_separator()
+            elif isinstance(ent, dict):                     # 체크 표시 항목
+                var = tk.BooleanVar(m, value=ent["check"])
+                m._vars.append(var)
+                m.add_checkbutton(label=ent["label"], command=ent["cmd"], variable=var)
             else:
                 label, cmd = ent[0], ent[1]
                 on = ent[2] if len(ent) > 2 else True
@@ -2132,6 +2211,7 @@ class ScheduleWidget:
             self._toast("인식된 항목 없음")
             return False
         n_week, n_lists = merge_import(self.data, plan, ws)
+        self._remember_clip(text)
         self._persist("메모 가져오기")
         self.week_start = ws
         self.data["window"]["tab"] = "week"
@@ -2142,6 +2222,7 @@ class ScheduleWidget:
         return True
 
     def copy_to_clipboard(self, text):
+        self._remember_clip(text)                   # 내가 복사한 메모는 가져오라고 하지 않음
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
         self.root.update()
@@ -2280,7 +2361,71 @@ class ScheduleWidget:
              bool(h.redo_stack), "Ctrl+Y"),
             None,
             ("카테고리 관리…", lambda: CategoryDialog(self)),
+            {"label": "Windows 시작 시 자동 실행", "check": autostart_state() == "on",
+             "cmd": lambda: self.set_autostart(autostart_state() != "on")},
         ])
+
+    # ---------- 자동 실행 ----------
+    def _check_autostart(self):
+        """켤 때 한 번: 자동 실행이 꺼져 있으면 알려 줌 (메뉴에서 직접 끈 경우는 제외)"""
+        if FALLBACK_MODE or self.data["window"].get("autostart") is False or self._snack_job:
+            return
+        st = autostart_state()
+        if st == "off":
+            self._snack("Windows 시작 시 자동으로 켜지지 않아요",
+                        ("켜기", lambda: self.set_autostart(True)), ms=12000)
+        elif st == "other":
+            self._snack("자동 실행이 다른 폴더의 위젯을 켜고 있어요",
+                        ("이 위젯으로", lambda: self.set_autostart(True)), ms=12000)
+
+    def set_autostart(self, on):
+        self.data["window"]["autostart"] = on
+        self._persist(None)
+        self._toast("자동 실행 설정 중…", ms=30000)
+
+        res = {}
+
+        def work():                                   # PowerShell 이 1초쯤 걸려 따로 실행
+            try:
+                res["ok"] = write_autostart(on)
+            except Exception as e:
+                log_error("자동 실행 설정 실패", e)
+                res["ok"] = False
+
+        def done():                                   # 화면은 메인 스레드에서만 건드림
+            if "ok" not in res:
+                self.root.after(150, done)
+                return
+            self._toast((("자동 실행 켬" if on else "자동 실행 끔") if res["ok"]
+                         else "자동 실행 설정 실패 (error.log)"), ms=3000)
+        threading.Thread(target=work, daemon=True).start()
+        self.root.after(150, done)
+
+    # ---------- 클립보드 메모 알아보기 ----------
+    def _remember_clip(self, text):
+        k = clip_key(text)
+        self._clip_seen.add(k)
+        self.data["window"]["clip"] = k
+
+    def _clip_check(self, e=None):
+        """클립보드에 아직 안 가져온 메모가 있으면 알림줄로 '가져오기' 제안 (같은 내용은 한 번만)"""
+        now = time.monotonic()
+        if now - self._clip_at < 1.5:
+            return
+        self._clip_at = now
+        if (self._dnd or self._resize or self._snack_job        # 되돌리기 알림을 덮지 않음
+                or self.root.grab_current() is not None):       # 대화상자가 열려 있음
+            return
+        try:
+            text = self.root.clipboard_get()
+        except Exception:                                       # 비었거나 글자가 아님
+            return
+        k = clip_key(text)
+        if k in self._clip_seen or k == self.data["window"].get("clip"):
+            return
+        self._clip_seen.add(k)
+        if looks_like_note(text):
+            self._snack("클립보드에 메모가 있어요", ("가져오기", self.open_import), ms=10000)
 
     def edit_categories(self, rows):
         """반환: {원래 이름: 새 이름}"""
@@ -2554,6 +2699,7 @@ class ScheduleWidget:
         self._set_z(True)
         _u32.SetForegroundWindow(hwnd)
         self.root.focus_force()
+        self._clip_check()
 
     # ---------- 오류 처리 ----------
     def _mark_good(self):
