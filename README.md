@@ -10,7 +10,8 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 ![Windows](https://img.shields.io/badge/Windows-11-0078D4)
 ![외부 의존성](https://img.shields.io/badge/%EC%99%B8%EB%B6%80_%EC%9D%98%EC%A1%B4%EC%84%B1-0%EA%B0%9C-22C55E)
 ![메모리](https://img.shields.io/badge/%EB%A9%94%EB%AA%A8%EB%A6%AC-%EC%95%BD_45MB-6366F1)
-![테스트](https://img.shields.io/badge/%ED%85%8C%EC%8A%A4%ED%8A%B8-unittest_48%EA%B0%9C-0EA5E9)
+![테스트](https://img.shields.io/badge/%ED%85%8C%EC%8A%A4%ED%8A%B8-unittest_71%EA%B0%9C-0EA5E9)
+[![CI](https://github.com/Giheon-Jeon/Schedule-Management/actions/workflows/ci.yml/badge.svg)](https://github.com/Giheon-Jeon/Schedule-Management/actions/workflows/ci.yml)
 
 **[⚡ 바로 설치](#-지금-설치하기)** · [사용 방법](#-사용-방법) · [메모 작성 규칙](#-메모-작성-규칙) · [기술 스택](#-기술-스택) · [문제 해결](#-문제-해결)
 
@@ -186,7 +187,8 @@ Sticky Notes에 쓰던 그대로 붙여넣으면 주간 일정 · D-day · 할 �
 | 저장 | **JSON** | 사람이 읽을 수 있는 한 파일 · 원자적 저장 + 매일 백업 |
 | 자동 시작 | **시작프로그램 바로가기** | 관리자 권한 불필요 |
 | 업데이트 | **Git** (`pull --ff-only`) | 코드가 바뀌면 컴파일 + 테스트를 통과할 때만 재시작 |
-| 테스트 | **unittest** | 메모 파서 · 메모 왕복 · 백업/복구 · 반복 일정 · 실행 취소 · 카테고리 · 자동 실행 · 위젯 화면 · 업데이트 · 빠른 추가 등 48개 |
+| 테스트 | **unittest** | 메모 파서 · 메모 왕복 · 백업/복구 · 데이터 형식 검사 · 반복 일정 · 실행 취소 · 카테고리 · 자동 실행 · 위젯 화면 · 업데이트 · 빠른 추가 등 71개 |
+| CI/CD | **GitHub Actions** | 올릴 때마다 코드 검사(ruff · 보안 규칙) + Windows 테스트, `v*` 태그를 올리면 설치용 ZIP 릴리스 |
 | 설치 | **PowerShell + winget** | 한 줄 설치, Python · Git이 없으면 설치까지 |
 
 ### 어떻게 동작하나요?
@@ -211,7 +213,8 @@ flowchart LR
 | 매일 | 그날 처음 저장하기 전 상태를 `data/backups/` 에 보관 (최근 14일) |
 | 일정 파일이 깨짐 | 지우지 않고 `schedule.corrupt-*.json` 으로 남기고, 최신 백업에서 자동 복구 + 안내 표시 |
 | 화면에 안 보이는 오류 | 전부 `data/error.log` 에 기록 |
-| 새 버전이 테스트 실패 | 재시작하지 않고 지금 버전 유지 |
+| 일정 파일의 값 모양이 틀림 (손으로 고침 등) | 틀린 값만 걸러 내고 정상 시작 |
+| 새 버전이 테스트 실패 · 테스트를 못 돌림 | 재시작하지 않고 지금 버전 유지 |
 | 새 버전이 시작하다 죽음 | 마지막으로 정상 동작한 버전(`data/fallback/`)이 대신 실행 + 빨간 안내 (코드를 불러오지도 못하는 경우 포함) |
 | 같은 위젯을 두 번 실행 | 두 번째는 뜨지 않음 |
 
@@ -315,15 +318,20 @@ Schedule-Management/
 ├─ schedule_widget.pyw     실행 파일 (widget 패키지를 불러와 시작)
 ├─ widget/                 위젯 코드
 │  ├─ config.py            경로 · 화면 상수 · 색
+│  ├─ dates.py             날짜 도우미 (주 시작 · 12/5 해석 · 11/29 (일) 표시)
+│  ├─ schema.py            데이터 모양 (기본값 · 형식 검사 · 새 항목)
+│  ├─ model.py             일정 조작 (추가 · 편집 · 삭제 · 옮기기 · 이월 · 목록 · 카테고리)
+│  ├─ recurring.py         반복 일정
+│  ├─ history.py           실행 취소 / 다시 실행
 │  ├─ storage.py           저장 · 불러오기 · 매일 백업 · 오류 기록
-│  ├─ model.py             일정 데이터 조작 (옮기기 · 이월 · 반복 · 카테고리 · 실행 취소)
 │  ├─ notes.py             Sticky Notes 메모 ↔ 일정 (해석 · 가져오기 · 내보내기)
 │  ├─ quickadd.py          빠른 추가 한 줄 해석 (내일 · 금 · ~12/5 · ** · #카테고리 · 매주)
-│  ├─ winapi.py            Windows 연동 (DPI · 중복 실행 방지 · 자동 실행)
+│  ├─ winapi.py            Windows 연동 (DPI · 창 순서 · 단축키 · 중복 실행 방지 · 자동 실행)
 │  ├─ updater.py           새 버전 반영 (git · 코드 검사 · 이전 버전 보관)
-│  ├─ main.py              시작 순서
+│  ├─ main.py              시작 순서 · 명령줄(--autostart on|off)
 │  └─ ui/                  화면
-│     ├─ app.py            위젯 본체 · 화면 뼈대 (아래 기능 묶음을 합침)
+│     ├─ app.py            위젯 본체 (기능 묶음을 합침 · 상태 · 저장)
+│     ├─ layout.py         화면 뼈대 (머리 · 본문 · 푸터)
 │     ├─ views.py          그리기 (주간 · 작게 보기 · 전체 목록)
 │     ├─ actions.py        항목 동작 · 우클릭 메뉴 · 실행 취소
 │     ├─ dragdrop.py       끌어서 옮기기
@@ -339,7 +347,10 @@ Schedule-Management/
 ├─ update.bat              수동 업데이트
 ├─ install_autostart.bat   자동 시작만 등록
 ├─ uninstall_autostart.bat 자동 시작 해제
-├─ tests/test_widget.py    테스트 48개
+├─ scripts/find_python.bat .bat 들이 함께 쓰는 Python 찾기
+├─ tests/                  테스트 71개 (모듈별 test_*.py + helpers.py)
+├─ .github/workflows/      CI (검사 · 테스트) · Release (태그 → ZIP)
+├─ pyproject.toml          코드 검사(ruff) 설정 — 실행에는 필요 없음
 ├─ docs/                   README 스크린샷
 └─ data/                   내 일정 — Git에 안 올라감
    ├─ schedule.json
@@ -353,7 +364,34 @@ Schedule-Management/
 ```powershell
 # 테스트 실행 — 위젯의 '새로고침'도 재시작 전에 똑같이 실행합니다
 python -m unittest discover -s tests
+
+# 코드 검사 (형식 · 실수 · 보안 규칙) — CI 와 같은 검사
+pip install ruff
+ruff check .
 ```
+
+**CI/CD** — `main` 에 올리면 GitHub Actions 가 코드 검사(Ubuntu)와 전체 테스트(Windows)를 돌립니다.
+`v` 로 시작하는 태그를 올리면 같은 검사를 다시 통과한 뒤 설치용 ZIP과 SHA-256 체크섬을 [Releases](https://github.com/Giheon-Jeon/Schedule-Management/releases)에 올립니다.
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+<details>
+<summary><b>🔒 보안 원칙</b></summary>
+
+<br>
+
+- 외부 프로그램(PowerShell · git)은 **절대 경로**로 실행 — 현재 폴더에 놓인 같은 이름의 파일이 대신 실행되지 않게
+- 경로는 명령 글자에 끼워 넣지 않고 **환경 변수**로 넘김 — 폴더 이름에 `'` · `&` 가 있어도 안전 (테스트로 확인)
+- `subprocess` 는 `shell` 없이 인자 목록으로만 실행
+- 새 코드는 **빨리 감기(`--ff-only`)로만** 받고, 문법 검사 + 테스트를 통과해야 실행 — 검사를 못 돌리면 실행하지 않음
+- git 이 비밀번호를 묻느라 멈추지 않게 함 (`GIT_TERMINAL_PROMPT=0`)
+- 일정 파일을 읽을 때 값의 모양을 검사 — 틀린 색 이름 · 형식 때문에 시작하다 죽지 않게
+- CI 는 읽기 권한만 쓰고, 액션은 커밋 해시로 고정 · 릴리스 단계만 쓰기 권한
+
+</details>
 
 ---
 

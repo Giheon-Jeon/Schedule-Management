@@ -1,0 +1,40 @@
+# CD — 'v' 로 시작하는 태그를 올리면: CI 통과 확인 → 설치용 ZIP + SHA-256 → GitHub Release 발행
+#   git tag v1.2.0
+#   git push origin v1.2.0
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publish release
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write          # 릴리스 만들기에만 필요
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build ZIP + checksum
+        # 태그 이름은 ${{ }} 로 명령에 끼우지 않고 환경 변수로만 씀 (스크립트 주입 방지)
+        run: |
+          name="ScheduleWidget-${GITHUB_REF_NAME}"
+          git archive --format=zip --prefix="ScheduleWidget/" -o "${name}.zip" "${GITHUB_SHA}"
+          sha256sum "${name}.zip" > "${name}.zip.sha256"
+          cat "${name}.zip.sha256"
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${GITHUB_REF_NAME}" ScheduleWidget-*.zip ScheduleWidget-*.zip.sha256
+          --title "${GITHUB_REF_NAME}" --generate-notes --verify-tag

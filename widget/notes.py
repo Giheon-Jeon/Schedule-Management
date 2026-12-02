@@ -11,7 +11,10 @@ import hashlib
 import datetime as dt
 
 from .config import WEEKDAYS_KR, WEEKDAY_IDX, LIST_PALETTE
-from .model import iso, from_iso, new_id, new_item, ensure_categories, add_recurring, occurrences
+from .dates import iso, from_iso, make_date
+from .schema import new_id, new_item
+from .model import ensure_categories
+from .recurring import add_recurring, occurrences
 
 
 # ---------- 메모 형식 ----------
@@ -32,24 +35,10 @@ REPEAT_MARK = "(매주)"               # 반복 일정 표시
 _RE_REPEAT = re.compile(r"\s*\((?:매주|반복)\)\s*$")
 _RE_NOTE_HEAD = re.compile(r"^\s*(?:={3,}|-{3,})\s*\[[^\]\n]+\]", re.M)
 BULLET_OUT = "⦁    "   # 메모로 보낼 때 쓰는 글머리표
+MAX_NOTE = 50000      # 이보다 긴 클립보드 글은 메모로 보지 않음
 
 
 # ---------- 메모 → 일정 ----------
-def make_date(mm, dd):
-    today = dt.date.today()
-    for y in (today.year, today.year + 1, today.year - 1):
-        try:
-            d = dt.date(y, mm, dd)
-        except ValueError:
-            return None
-        if -180 <= (d - today).days <= 185:
-            return d
-    try:
-        return dt.date(today.year, mm, dd)
-    except ValueError:
-        return None
-
-
 def clean_text(t):
     """(텍스트, 중요, 완료). ✓ 로 시작하면 완료, **강조**/*강조* 는 중요."""
     t = t.strip()
@@ -340,12 +329,12 @@ def export_note(data, week_start):
 def clip_key(text):
     """클립보드 내용 비교용 짧은 지문 (줄바꿈 · 앞뒤 공백 차이는 무시)"""
     t = (text or "").replace("\r\n", "\n").strip()
-    return hashlib.sha1(t.encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(t.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 def looks_like_note(text):
     """'====== [ 섹션 ] ======' 같은 머리줄이 있고 일정이 하나라도 읽히면 메모로 봄"""
-    if not text or len(text) > 50000 or not _RE_NOTE_HEAD.search(text):
+    if not text or len(text) > MAX_NOTE or not _RE_NOTE_HEAD.search(text):
         return False
     r = parse_sticky_note(text)
     return bool(r["weekday"] or r["dated"] or r["lists"])

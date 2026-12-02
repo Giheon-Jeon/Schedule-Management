@@ -8,7 +8,7 @@ import traceback
 import datetime as dt
 
 from . import config as cfg
-from .model import with_defaults
+from .schema import with_defaults
 
 
 def log_error(context, exc=None):
@@ -22,7 +22,7 @@ def log_error(context, exc=None):
             if exc is not None:
                 f.write("".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
             f.write("\n")
-    except Exception:
+    except Exception:  # noqa: S110 — 기록 자체가 실패하면 더 남길 곳이 없음
         pass
 
 
@@ -32,7 +32,7 @@ def install_error_hooks():
 
 
 def _read_json(path):
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         d = json.load(f)
     if not isinstance(d, dict):
         raise ValueError("일정 데이터 형식이 아님")
@@ -84,7 +84,8 @@ def load_data():
     for b in reversed(_backups()):
         try:
             d = _read_json(b)
-        except Exception:
+        except Exception as e:
+            log_error(f"백업도 읽지 못함: {os.path.basename(b)}", e)
             continue
         day = os.path.basename(b)[len("schedule-"):-len(".json")]
         return (with_defaults(d),

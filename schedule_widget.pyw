@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """주간 일정 위젯 — 실행 파일 (pythonw 로 콘솔 없이 실행)
 코드는 widget/ 패키지에 있습니다. 구성은 widget/__init__.py 를 보세요."""
 import os
@@ -12,6 +11,9 @@ def _rescue():
     import traceback
     import subprocess
     import datetime as dt
+    if "--autostart" in sys.argv:          # 설치용 명령줄이면 창을 띄우지 않고 오류만 보여 줌
+        traceback.print_exc()
+        sys.exit(1)
     i = sys.argv.index("--app-dir") + 1 if "--app-dir" in sys.argv else 0
     app = sys.argv[i] if 0 < i < len(sys.argv) else os.path.dirname(os.path.abspath(__file__))
     try:
@@ -33,4 +35,4 @@ if __name__ == "__main__":
     except Exception:
         _rescue()
     else:
-        main()
+        sys.exit(main())

@@ -35,6 +35,16 @@ def tag_colors(name):
     return TAG_COLORS[zlib.crc32(name.encode("utf-8")) % len(TAG_COLORS)]
 
 
+def label(parent, text, font, fg, bg=None, **kw):
+    """글자 한 줄 (배경 기본값은 흰색)"""
+    return tk.Label(parent, text=text, font=font, fg=fg, bg=bg or C["bg"], **kw)
+
+
+def spacer(parent, h, bg=None):
+    """세로 여백"""
+    tk.Frame(parent, bg=bg or C["bg"], height=S(h)).pack()
+
+
 def hline(parent, **pack):
     """1px 구분선"""
     tk.Frame(parent, bg=C["sep"], height=max(1, S(1))).pack(fill="x", **pack)

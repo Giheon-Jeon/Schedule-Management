@@ -1,0 +1,52 @@
+# CI — main 에 올릴 때마다: 코드 검사(형식 · 실수 · 보안 규칙) + Windows 에서 전체 테스트
+# (위젯의 '새로고침'도 같은 테스트를 통과해야 새 버전으로 바뀝니다)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:          # release.yml 이 배포 전에 다시 돌림
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint + security rules (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install ruff
+        run: python -m pip install --disable-pip-version-check ruff==0.17.6
+      - name: ruff check (E/W/F/B/UP/SIM + S = bandit 보안 규칙)
+        run: ruff check --output-format=github .
+
+  test:
+    name: Tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Compile
+        run: python -m compileall -q schedule_widget.pyw widget tests
+      - name: Unit + UI smoke tests
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python -m unittest discover -s tests -v

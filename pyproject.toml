@@ -1,0 +1,19 @@
+# 개발 도구 설정 — 위젯 실행에는 필요 없음 (CI · 개발할 때 검사용)
+#   pip install ruff
+#   ruff check .
+[tool.ruff]
+line-length = 120   # 한글은 글자당 2칸으로 계산됨
+target-version = "py313"
+extend-include = ["*.pyw"]
+
+[tool.ruff.lint]
+# E/W 형식 · F 실수 · B 흔한 버그 · S 보안(bandit 규칙) · UP 최신 문법 · SIM 단순화
+select = ["E", "F", "W", "B", "S", "UP", "SIM"]
+ignore = [
+    "E741",    # 목록을 L 로 쓰는 것은 이 코드의 관례
+    "S603",    # subprocess — shell 없이 인자 목록 + 절대 경로로만 실행함 (winapi.find_exe)
+    "SIM105",  # Tk 정리 코드의 try/except 는 contextlib.suppress 보다 그대로가 읽기 쉬움
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S108", "S404", "E402"]

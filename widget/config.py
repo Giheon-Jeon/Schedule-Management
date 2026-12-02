@@ -5,7 +5,8 @@ import sys
 import zlib
 
 
-def _arg_value(name):
+def arg_value(name):
+    """명령줄에서 'name 값' 의 값 (없으면 None)"""
     if name in sys.argv:
         i = sys.argv.index(name)
         if i + 1 < len(sys.argv):
@@ -15,7 +16,7 @@ def _arg_value(name):
 
 # ---------- 경로 ----------
 # --app-dir: 비상용 이전 버전(data/fallback)이 원래 폴더의 데이터를 쓰도록 할 때 사용
-APP_DIR = os.path.abspath(_arg_value("--app-dir")
+APP_DIR = os.path.abspath(arg_value("--app-dir")
                           or os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(APP_DIR, "schedule_widget.pyw")      # 재시작 시 실행할 원래 스크립트
 FALLBACK_MODE = "--fallback" in sys.argv
@@ -25,7 +26,7 @@ BACKUP_DIR = os.path.join(DATA_DIR, "backups")
 FALLBACK_DIR = os.path.join(DATA_DIR, "fallback")
 LOG_FILE = os.path.join(DATA_DIR, "error.log")
 BACKUP_KEEP = 14
-MUTEX_NAME = "Local\\WeeklyScheduleWidget-%08x" % zlib.crc32(APP_DIR.lower().encode("utf-8"))
+MUTEX_NAME = f"Local\\WeeklyScheduleWidget-{zlib.crc32(APP_DIR.lower().encode()):08x}"
 
 if os.name == "nt":
     CREATE_NO_WINDOW = 0x08000000

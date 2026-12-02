@@ -2,10 +2,11 @@
 import datetime as dt
 import tkinter as tk
 
-from ..config import C, S, WEEKDAYS_KR
-from ..model import md, iso, new_item, ensure_categories
+from ..config import C, S
+from ..dates import md, weekdays_text
+from ..model import ensure_categories, category_color
 from ..quickadd import parse_quick, EXAMPLES
-from .kit import dday_info
+from .kit import dday_info, label
 
 PLACEHOLDER = "할 일 추가  ·  Enter"
 
@@ -78,8 +79,8 @@ class QuickBarMixin:
             inner = tk.Frame(box, bg=C["bg"])
             inner.pack(fill="x", padx=(S(38), S(12)), pady=(0, S(8)))
             if kind == "hint":
-                tk.Label(inner, text=v, font=self.f_status, bg=C["bg"], fg=C["muted"],
-                         anchor="w", justify="left", wraplength=self.W - S(70)).pack(anchor="w")
+                label(inner, v, self.f_status, C["muted"], anchor="w", justify="left",
+                      wraplength=self.W - S(70)).pack(anchor="w")
             else:
                 self._quick_plan_labels(inner, v)
             box.pack(fill="x", after=self.q_entry.master)
@@ -89,8 +90,7 @@ class QuickBarMixin:
     def _quick_plan_labels(self, parent, p):
         """'12/5 (금) · 마감 D-3 · 중요 · 매주 화목 · [카테고리]'"""
         def lab(text, fg=C["sub"], font=None):
-            tk.Label(parent, text=text, font=font or self.f_status, bg=C["bg"],
-                     fg=fg).pack(side="left")
+            label(parent, text, font or self.f_status, fg).pack(side="left")
 
         def dot():
             lab("  ·  ", C["muted"])
@@ -104,9 +104,9 @@ class QuickBarMixin:
             lab("중요", C["imp_fg"])
         if p["weekdays"]:
             dot()
-            lab("매주 " + "".join(WEEKDAYS_KR[i] for i in p["weekdays"]))
+            lab("매주 " + weekdays_text(p["weekdays"]))
         dot()
-        color = self._cat_color(p["category"]) if not p["new_category"] else C["muted"]
+        color = C["muted"] if p["new_category"] else category_color(self.data, p["category"])
         self._badge(parent, p["category"] + (" (새로)" if p["new_category"] else ""),
                     color, "#ffffff").pack(side="left")
 
@@ -115,18 +115,15 @@ class QuickBarMixin:
         if not p:
             self._quick_update()
             return "break"
-        day = p["date"]
         if p["new_category"]:
             ensure_categories(self.data, [p["category"]])
         self.data["window"]["quick_cat"] = p["category"]
         if p["weekdays"]:
-            self.save_item(day, None, p["text"], p["category"], p["due"], p["weekdays"])
+            self.add_item(p["date"], p["text"], p["category"], due=p["due"], weekdays=p["weekdays"])
         else:
-            self.data["items"].setdefault(iso(day), []).append(
-                new_item(p["text"], p["category"], important=p["important"],
-                         due=p["due"], deadline=p["due"]))
-            self._commit("빠른 추가")
-            self._undoable(f"{md(day)}에 추가함")
+            self.add_item(p["date"], p["text"], p["category"], p["important"], p["due"],
+                          label="빠른 추가")
+            self._undoable(f"{md(p['date'])}에 추가함")
         self.q_entry.delete(0, "end")
         self._quick_update()
         return "break"

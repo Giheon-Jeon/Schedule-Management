@@ -3,11 +3,16 @@ import datetime as dt
 import tkinter as tk
 
 from ..config import C, S, WEEKDAYS_KR
-from ..model import (monday_of, iso, from_iso, md, materialize_recurring, week_progress,
-                     list_progress, carry_over_candidates, upcoming)
+from ..dates import monday_of, iso, from_iso, md
+from ..model import (week_progress, list_progress, carry_over_candidates, upcoming,
+                     category_color)
+from ..recurring import materialize_recurring
 from ..notes import split_tags
-from .kit import dday_info, tag_colors, hline, ellipsize
+from .kit import dday_info, tag_colors, hline, ellipsize, label, spacer
 from .dialogs import ItemDialog
+
+# 요일 칩 색 (배경, 글자) — 토 · 일 · 평일
+_DAY_CHIP = {5: ("sat_bg", "sat_fg"), 6: ("sun_bg", "sun_fg")}
 
 
 class ViewMixin:
@@ -66,7 +71,7 @@ class ViewMixin:
         else:
             self._set_progress(*list_progress(self.data))
             self._render_lists()
-        tk.Frame(self.body, bg=C["bg"], height=S(6)).pack()
+        spacer(self.body, 6)
         self.body.update_idletasks()
         if self.compact:
             self._fit_compact()
@@ -88,7 +93,7 @@ class ViewMixin:
         self._fill_recurring()
         items = self.data["items"].get(iso(today), [])
         done = sum(1 for it in items if it.get("done"))
-        self.lbl_cdate.configure(text=f"{today.month}/{today.day} ({WEEKDAYS_KR[today.weekday()]})")
+        self.lbl_cdate.configure(text=md(today))
         self.lbl_cprog.configure(text=f"·  {done}/{len(items)}" if items else "")
         self._set_progress(done, len(items))
         self._render_carry()
@@ -105,13 +110,12 @@ class ViewMixin:
         box.pack(fill="x")
         head = tk.Frame(box, bg=bg)
         head.pack(fill="x", padx=(S(13), S(10)), pady=(S(8), S(3)))
-        tk.Label(head, text="다가오는 일정", font=self.f_date, bg=bg, fg=C["sub"]).pack(side="left")
-        tk.Label(head, text=str(len(ups)), font=self.f_status, bg=bg,
-                 fg=C["muted"]).pack(side="left", padx=(S(5), 0))
+        label(head, "다가오는 일정", self.f_date, C["sub"], bg).pack(side="left")
+        label(head, str(len(ups)), self.f_status, C["muted"], bg).pack(side="left", padx=(S(5), 0))
 
         badge_w = self.f_tag.measure("D-30") + S(10)
         for d, it, L in ups[:limit]:
-            t, n, (b, f) = dday_info(d)
+            t, _, (b, f) = dday_info(d)
             row = tk.Frame(box, bg=bg, cursor="hand2")
             row.pack(fill="x", padx=(S(13), S(10)), pady=S(2))
             holder = tk.Frame(row, bg=bg, width=badge_w,
@@ -120,7 +124,7 @@ class ViewMixin:
             holder.pack(side="left")
             self._badge(holder, t, b, f).pack(side="left")
             when = md(d) + ("  마감" if it.get("deadline") or L else "")
-            wl = tk.Label(row, text=when, font=self.f_status, bg=bg, fg=C["muted"])
+            wl = label(row, when, self.f_status, C["muted"], bg)
             wl.pack(side="right")
             chips, body = split_tags(it)
             widgets = [row, holder, wl]
@@ -131,8 +135,8 @@ class ViewMixin:
                 widgets.append(cl)
                 used += self.f_tag.measure(c) + S(12)
             avail = self.W - S(13 + 10 + 24) - badge_w - self.f_status.measure(when) - used
-            tl = tk.Label(row, text=ellipsize(body, self.f_act, max(S(30), avail)),
-                          font=self.f_act, bg=bg, fg=C["text"], anchor="w")
+            tl = label(row, ellipsize(body, self.f_act, max(S(30), avail)), self.f_act,
+                       C["text"], bg, anchor="w")
             tl.pack(side="left", fill="x", expand=True, padx=(S(5), 0))
             widgets.append(tl)
             go = ((lambda e, d=d: self._goto_week(d)) if L is None
@@ -141,9 +145,9 @@ class ViewMixin:
                 w.bind("<Button-1>", go)
                 w.configure(cursor="hand2")
         if len(ups) > limit:
-            tk.Label(box, text=f"외 {len(ups) - limit}개", font=self.f_status, bg=bg,
-                     fg=C["muted"]).pack(anchor="w", padx=S(13))
-        tk.Frame(box, bg=bg, height=S(6)).pack()
+            label(box, f"외 {len(ups) - limit}개", self.f_status, C["muted"], bg).pack(
+                anchor="w", padx=S(13))
+        spacer(box, 6, bg)
         hline(self.body)
 
     def _render_carry(self):
@@ -158,8 +162,8 @@ class ViewMixin:
         bar.pack(fill="x")
         inner = tk.Frame(bar, bg=bg)
         inner.pack(fill="x", padx=(S(13), S(10)), pady=S(7))
-        tk.Label(inner, text=f"지난 날 못 끝낸 일 {len(cands)}개", font=self.f_date, bg=bg,
-                 fg=C["carry_fg"]).pack(side="left")
+        label(inner, f"지난 날 못 끝낸 일 {len(cands)}개", self.f_date, C["carry_fg"], bg).pack(
+            side="left")
         self._txt(inner, "오늘로 옮기기", self.carry_to_today, font=self.f_act_b,
                   fg=C["accent"], hi=C["accent_dk"], bg=bg).pack(side="right")
         hline(self.body)
@@ -181,43 +185,36 @@ class ViewMixin:
         head.pack(fill="x", padx=(S(10), S(10)),
                   pady=(S(7), S(3)) if items else S(5))
 
-        if is_today:
-            cbg, cfg = C["accent"], "#ffffff"
-        elif idx == 5:
-            cbg, cfg = C["sat_bg"], C["sat_fg"]
-        elif idx == 6:
-            cbg, cfg = C["sun_bg"], C["sun_fg"]
-        else:
-            cbg, cfg = C["chip_bg"], C["chip_fg"]
         if plain:                                       # 작게 보기: 날짜는 제목에 있으니 '할 일'만
-            tk.Label(head, text="할 일", font=self.f_date, bg=bg, fg=C["sub"]).pack(side="left")
+            label(head, "할 일", self.f_date, C["sub"], bg).pack(side="left")
             if items:
-                tk.Label(head, text=str(len(items)), font=self.f_status, bg=bg,
-                         fg=C["muted"]).pack(side="left", padx=(S(5), 0))
+                label(head, str(len(items)), self.f_status, C["muted"], bg).pack(
+                    side="left", padx=(S(5), 0))
         else:
-            tk.Label(head, text=WEEKDAYS_KR[idx], font=self.f_chip, bg=cbg, fg=cfg,
-                     padx=S(6), pady=0).pack(side="left")
-            tk.Label(head, text=day.strftime("%m/%d"), font=self.f_date, bg=bg,
-                     fg=C["sub"] if items else C["muted"]).pack(side="left", padx=(S(8), 0))
-        if is_today and not plain:
-            tk.Label(head, text="오늘", font=self.f_status, bg=bg,
-                     fg=C["accent"]).pack(side="left", padx=(S(6), 0))
+            cbg, cfg = (("accent", None) if is_today
+                        else _DAY_CHIP.get(idx, ("chip_bg", "chip_fg")))
+            label(head, WEEKDAYS_KR[idx], self.f_chip, C[cfg] if cfg else "#ffffff", C[cbg],
+                  padx=S(6), pady=0).pack(side="left")
+            label(head, day.strftime("%m/%d"), self.f_date, C["sub"] if items else C["muted"],
+                  bg).pack(side="left", padx=(S(8), 0))
+            if is_today:
+                label(head, "오늘", self.f_status, C["accent"], bg).pack(side="left", padx=(S(6), 0))
         self._txt(head, "＋", lambda d=day: ItemDialog(self, d, None), font=self.f_add,
                   fg=C["muted"], hi=C["accent"], bg=bg).pack(side="right")
 
         target = {"kind": "day", "key": iso(day), "block": block, "rows": [], "count": 0}
         self._dnd_targets.append(target)
         for it in items:
-            self._render_item(inner, bg, self._cat_color(it.get("category")), it,
+            self._render_item(inner, bg, category_color(self.data, it.get("category")), it,
                               on_edit=lambda d=day, i=it: ItemDialog(self, d, i),
                               due_date=day if it.get("due") else None,
                               on_menu=lambda e, d=day, i=it: self._item_menu(e, d, i),
                               drag=target)
         if items:
-            tk.Frame(inner, bg=bg, height=S(6)).pack()
+            spacer(inner, 6, bg)
         elif plain:
-            tk.Label(inner, text="오늘 일정 없음  ·  ＋ 로 추가", font=self.f_status, bg=bg,
-                     fg=C["muted"]).pack(anchor="w", padx=S(13), pady=(0, S(8)))
+            label(inner, "오늘 일정 없음  ·  ＋ 로 추가", self.f_status, C["muted"], bg).pack(
+                anchor="w", padx=S(13), pady=(0, S(8)))
 
         hline(self.body, padx=S(12))
 
@@ -229,12 +226,10 @@ class ViewMixin:
         if not lists:
             box = tk.Frame(self.body, bg=C["bg"])
             box.pack(fill="x", padx=S(16), pady=S(28))
-            tk.Label(box, text="아직 전체 목록이 없습니다", font=self.f_date,
-                     bg=C["bg"], fg=C["sub"]).pack()
-            tk.Label(box, text="메모에  ---- [ 목록 이름 ] ----  아래로\n"
-                               "할 일을 적고 '메모 가져오기' 하거나\n위의 '＋ 새 목록'을 누르세요",
-                     font=self.f_status, bg=C["bg"], fg=C["muted"],
-                     justify="center").pack(pady=(S(8), 0))
+            label(box, "아직 전체 목록이 없습니다", self.f_date, C["sub"]).pack()
+            label(box, "메모에  ---- [ 목록 이름 ] ----  아래로\n"
+                       "할 일을 적고 '메모 가져오기' 하거나\n위의 '＋ 새 목록'을 누르세요",
+                  self.f_status, C["muted"], justify="center").pack(pady=(S(8), 0))
             return
         for L in lists:
             self._render_list(L)
@@ -250,17 +245,17 @@ class ViewMixin:
         head = tk.Frame(block, bg=bg)
         head.pack(fill="x", padx=(S(12), S(10)), pady=(S(9), S(4) if not folded else S(9)))
 
-        toggle = lambda L=L: self.toggle_fold(L)
+        def toggle():
+            self.toggle_fold(L)
         self._txt(head, "▸" if folded else "▾", toggle, font=self.f_date,
                   fg=C["muted"], hi=C["accent"]).pack(side="left")
         tk.Frame(head, bg=L.get("color", C["accent"]), width=S(8), height=S(8)).pack(
             side="left", padx=(S(6), 0))
-        name = tk.Label(head, text=L["name"], font=self.f_list, bg=bg, fg=C["title"],
-                        cursor="hand2")
+        name = label(head, L["name"], self.f_list, C["title"], bg, cursor="hand2")
         name.pack(side="left", padx=(S(7), 0))
         name.bind("<Button-1>", lambda e: toggle())
-        tk.Label(head, text=f"{done_n}/{len(items)}", font=self.f_status, bg=bg,
-                 fg=C["muted"]).pack(side="left", padx=(S(7), 0))
+        label(head, f"{done_n}/{len(items)}", self.f_status, C["muted"], bg).pack(
+            side="left", padx=(S(7), 0))
         self._txt(head, "＋", lambda L=L: self.add_list_item(L), font=self.f_add,
                   fg=C["muted"], hi=C["accent"]).pack(side="right")
         self._txt(head, "편집", lambda L=L: self.edit_list(L), font=self.f_status,
@@ -271,15 +266,15 @@ class ViewMixin:
         self._dnd_targets.append(target)
         if not folded:
             if not items:
-                tk.Label(block, text="할 일 없음", font=self.f_status, bg=bg,
-                         fg=C["muted"]).pack(anchor="w", padx=S(34), pady=(0, S(4)))
+                label(block, "할 일 없음", self.f_status, C["muted"], bg).pack(
+                    anchor="w", padx=S(34), pady=(0, S(4)))
             for it in items:
                 self._render_item(block, bg, L.get("color", C["accent"]), it,
                                   on_edit=lambda L=L, i=it: self.edit_list_item(L, i),
                                   due_date=from_iso(it.get("due_date")),
                                   on_menu=lambda e, L=L, i=it: self._list_item_menu(e, L, i),
                                   drag=target)
-            tk.Frame(block, bg=bg, height=S(6)).pack()
+            spacer(block, 6, bg)
 
         hline(self.body, padx=S(12))
 
@@ -293,7 +288,7 @@ class ViewMixin:
 
         right = []                                  # 오른쪽 배지 (먼저 넣은 것이 가장 오른쪽)
         if due_date and not done:
-            t, n, (b, f) = dday_info(due_date)
+            t, _, (b, f) = dday_info(due_date)
             right.append((t, b, f))
         if imp and not done:
             right.append(("중요", C["imp_bg"], C["imp_fg"]))
@@ -330,9 +325,8 @@ class ViewMixin:
                 font, fg = self.f_item, C["text"]
             extra = (sum(self.f_tag.measure(c) + S(15) for c in chips) +
                      sum(self.f_tag.measure(t) + S(12) for t, _, _ in right))
-            txt = tk.Label(row, text=text, font=font, bg=bg, fg=fg, cursor="hand2",
-                           anchor="w", justify="left",
-                           wraplength=max(S(80), self.W - S(85) - extra))
+            txt = label(row, text, font, fg, bg, cursor="hand2", anchor="w", justify="left",
+                        wraplength=max(S(80), self.W - S(85) - extra))
             txt.pack(side="left", fill="x", expand=True, padx=(S(6), 0))
 
         # 누르면 편집, 끌면 옮기기 (체크박스는 제외)
@@ -350,12 +344,6 @@ class ViewMixin:
         if on_menu:                                  # 우클릭 메뉴
             for w in [row] + list(row.winfo_children()):
                 w.bind("<Button-3>", lambda e: (on_menu(e), "break")[1])
-
-    def _cat_color(self, name):
-        for c in self.data["categories"]:
-            if c["name"] == name:
-                return c["color"]
-        return "#94a3b8"
 
     # ---------- 진행률 · 이동 ----------
     def _set_progress(self, done, total):

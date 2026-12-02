@@ -17,8 +17,7 @@ import re
 import datetime as dt
 
 from .config import WEEKDAY_IDX
-from .model import monday_of
-from .notes import make_date
+from .dates import monday_of, make_date
 
 RELATIVE = {"오늘": 0, "내일": 1, "모레": 2}
 _RE_MD = re.compile(r"^(\d{1,2})\s*[/.]\s*(\d{1,2})$")
@@ -48,7 +47,7 @@ def parse_quick(line, today, categories, default_category):
     due = None
     m = _RE_DUE.search(s)
     if m:
-        due = make_date(int(m.group(1)), int(m.group(2)))
+        due = make_date(int(m.group(1)), int(m.group(2)), today)
         s = s[:m.start()] + " " + s[m.end():]
 
     category, new_cat = default_category, False
@@ -78,7 +77,7 @@ def parse_quick(line, today, categories, default_category):
             weekday = WEEKDAY_IDX[w[0]]
         elif _RE_MD.match(w):
             mm, dd = _RE_MD.match(w).groups()
-            date = make_date(int(mm), int(dd)) or date
+            date = make_date(int(mm), int(dd), today) or date
         else:
             break
         words.pop(0)

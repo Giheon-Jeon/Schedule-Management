@@ -1,6 +1,7 @@
 """새 버전 반영 — git pull · 코드 지문 · 컴파일/테스트 검사 · 비상용 이전 버전 · 재실행
 
-앱 코드 = 실행 파일(schedule_widget.pyw) + widget/ 패키지. 이 둘을 한 묶음으로 검사하고 보관한다."""
+앱 코드 = 실행 파일(schedule_widget.pyw) + widget/ 패키지. 이 둘을 한 묶음으로 검사하고 보관한다.
+새 코드는 문법 검사와 tests/ 를 모두 통과해야만 실행된다 (검사를 못 돌리면 실행하지 않음)."""
 import os
 import sys
 import shutil
@@ -9,10 +10,11 @@ import subprocess
 
 from . import config as cfg
 from .storage import log_error
-from .winapi import pythonw_exe
+from .winapi import pythonw_exe, find_exe
 
 ENTRY = "schedule_widget.pyw"
 PACKAGE = "widget"
+TEST_TIMEOUT = 180
 
 
 # ---------- 코드 묶음 ----------
@@ -28,16 +30,16 @@ def code_files(root):
 
 
 def code_signature(root=None):
-    """코드 내용의 지문 — 디스크의 코드가 실행 중인 코드와 다른지 판별용"""
+    """코드 내용의 지문 — 디스크의 코드가 실행 중인 코드와 다른지 판별용 (보안 용도 아님)"""
     root = root or cfg.APP_DIR
-    h = hashlib.sha1()
+    h = hashlib.sha1(usedforsecurity=False)
     for rel in code_files(root):
         try:
             with open(os.path.join(root, rel), "rb") as f:
                 h.update(rel.encode())
                 h.update(f.read())
         except OSError:
-            pass
+            continue
     return h.hexdigest()
 
 
@@ -55,22 +57,21 @@ def script_compiles():
 
 
 def tests_pass():
-    """tests/ 폴더가 있으면 새 코드로 테스트를 돌려 통과해야만 재시작 (실패 내용은 error.log)"""
+    """tests/ 가 있으면 새 코드로 테스트를 돌려 통과해야만 True (실패 · 실행 못 함은 error.log)"""
     tdir = os.path.join(cfg.APP_DIR, "tests")
     if not os.path.isdir(tdir):
         return True
     py = os.path.join(os.path.dirname(sys.executable), "python.exe")
-    if not os.path.exists(py):
-        py = sys.executable
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
     try:
-        r = subprocess.run([py, "-m", "unittest", "discover", "-s", tdir, "-q"],
+        r = subprocess.run([py if os.path.exists(py) else sys.executable,
+                            "-m", "unittest", "discover", "-s", tdir, "-q"],
                            cwd=cfg.APP_DIR, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=120, env=env,
+                           errors="replace", timeout=TEST_TIMEOUT,
+                           env=dict(os.environ, PYTHONIOENCODING="utf-8"),
                            creationflags=cfg.CREATE_NO_WINDOW)
-    except Exception as e:
-        log_error("테스트를 실행하지 못함 (업데이트는 계속)", e)
-        return True
+    except (OSError, subprocess.SubprocessError) as e:
+        log_error("테스트를 실행하지 못해 재시작하지 않음", e)
+        return False
     if r.returncode != 0:
         log_error("새 버전이 테스트를 통과하지 못해 재시작하지 않음\n" + (r.stderr or "")[-4000:])
         return False
@@ -78,46 +79,46 @@ def tests_pass():
 
 
 # ---------- git ----------
-def run_git(args, timeout=30):
-    try:
-        return subprocess.run(["git"] + args, cwd=cfg.APP_DIR, capture_output=True,
-                              text=True, timeout=timeout, creationflags=cfg.CREATE_NO_WINDOW)
-    except Exception:
+def _git(*args, timeout=30):
+    """git 실행 → 성공하면 출력 글자, 실패하면 None. 비밀번호를 묻느라 멈추지 않게 함."""
+    exe = find_exe("git")
+    if not exe:
         return None
+    try:
+        r = subprocess.run([exe, *args], cwd=cfg.APP_DIR, capture_output=True, text=True,
+                           timeout=timeout, creationflags=cfg.CREATE_NO_WINDOW,
+                           env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 def git_pull():
-    """GitHub 에서 받아오기. 반환: pulled / none / conflict / error / no_remote / no_git"""
-    top = run_git(["rev-parse", "--is-inside-work-tree"])
-    if top is None or top.returncode != 0:
+    """GitHub 에서 받아오기 (빨리 감기만). 반환: pulled / none / conflict / error / no_remote / no_git"""
+    if _git("rev-parse", "--is-inside-work-tree") != "true":
         return "no_git"
-    up = run_git(["rev-parse", "--abbrev-ref", "@{u}"])
-    if up is None or up.returncode != 0:
+    if _git("rev-parse", "--abbrev-ref", "@{u}") is None:
         return "no_remote"
-    f = run_git(["fetch", "--quiet"])
-    if f is None or f.returncode != 0:
+    if _git("fetch", "--quiet") is None:
         return "error"
-    behind = run_git(["rev-list", "--count", "HEAD..@{u}"])
-    try:
-        n = int(behind.stdout.strip())
-    except Exception:
+    behind = _git("rev-list", "--count", "HEAD..@{u}")
+    if not (behind or "").isdigit():
         return "error"
-    if n == 0:
+    if behind == "0":
         return "none"
-    p = run_git(["pull", "--ff-only", "--quiet"])
-    return "pulled" if (p and p.returncode == 0) else "conflict"
+    return "pulled" if _git("pull", "--ff-only", "--quiet") is not None else "conflict"
 
 
 # ---------- 실행 · 비상용 이전 버전 ----------
 def spawn(args):
     """pythonw 로 따로 실행 (이 프로세스가 끝나도 계속 돎). 성공하면 True"""
     try:
-        subprocess.Popen([pythonw_exe()] + args, cwd=cfg.APP_DIR,
+        subprocess.Popen([pythonw_exe(), *args], cwd=cfg.APP_DIR,
                          creationflags=cfg.DETACHED_PROCESS | cfg.CREATE_NEW_PROCESS_GROUP,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, close_fds=True)
         return True
-    except Exception as e:
+    except OSError as e:
         log_error("실행 실패: " + os.path.basename(args[0]), e)
         return False
 

@@ -1,16 +1,14 @@
 """창 — 위치 · 크기 조절 · 작게 보기 · 바탕화면 보기(Win+D) 대응 · 전역 단축키 · 날짜 바뀜"""
-import time
-import ctypes
-import ctypes.wintypes
-import threading
 import datetime as dt
 
 from .. import config as cfg
+from .. import winapi
 from ..config import (C, S, W_MIN, W_MAX, H_MIN, COMPACT_MAX, RIM,
                       HOTKEY_LABEL, HOTKEY_MODS, HOTKEY_VK)
-from ..model import monday_of, rolled_week
+from ..dates import monday_of
+from ..model import rolled_week
 from ..storage import log_error
-from ..winapi import user32, work_area
+from ..winapi import work_area
 
 
 class WindowMixin:
@@ -18,16 +16,16 @@ class WindowMixin:
 
     # ---------- 위치 · 고정 ----------
     def _place_window(self):
-        l, t, r, b = work_area(self.root)
+        x0, y0, x1, y1 = work_area(self.root)
         win = self.data["window"]
-        self.W = max(S(W_MIN), min(self.W, r - l, S(W_MAX)))
-        self.H = max(S(H_MIN), min(self.H, b - t))
+        self.W = max(S(W_MIN), min(self.W, x1 - x0, S(W_MAX)))
+        self.H = max(S(H_MIN), min(self.H, y1 - y0))
         h = (win.get("ch") or S(200)) if self.compact else self.H
         x, y = win.get("px"), win.get("py")
-        if x is None or y is None:
-            x, y = r - self.W - S(12), b - h - S(12)
-        x = max(l, min(x, r - S(80)))
-        y = max(t, min(y, b - S(60)))
+        if not (isinstance(x, int) and isinstance(y, int)):      # 처음 · 잘못 저장된 값 → 오른쪽 아래
+            x, y = x1 - self.W - S(12), y1 - h - S(12)
+        x = max(x0, min(x, x1 - S(80)))
+        y = max(y0, min(y, y1 - S(60)))
         self._set_geo(x, y, self.W, h)
 
     def _set_geo(self, x, y, w, h):
@@ -72,8 +70,8 @@ class WindowMixin:
         if self.compact:
             self.render()
         else:
-            l, t, r, b = work_area(self.root)
-            self._set_geo(x, max(t, bottom - self.H), w, self.H)
+            top = work_area(self.root)[1]
+            self._set_geo(x, max(top, bottom - self.H), w, self.H)
             self.week_start = monday_of(dt.date.today())
             self.render(focus_today=self.tab == "week")
         self.data["window"]["px"], self.data["window"]["py"] = self._geo[0], self._geo[1]
@@ -87,31 +85,31 @@ class WindowMixin:
             need += self.qbar.winfo_reqheight()
         if self._banner is not None and self._banner.winfo_exists():
             need += self._banner.winfo_reqheight()
-        l, t, r, b = work_area(self.root)
-        h = max(S(120), min(need, S(COMPACT_MAX), b - t))
+        _, top, _, bottom = work_area(self.root)
+        h = max(S(120), min(need, S(COMPACT_MAX), bottom - top))
         x, y, w, oh = self._geo
         if h != oh:
-            self._set_geo(x, max(t, y + oh - h), w, h)
+            self._set_geo(x, max(top, y + oh - h), w, h)
             self.data["window"]["py"] = self._geo[1]
         self.data["window"]["ch"] = h
 
     # ---------- 크기 조절 (가장자리 끌기) ----------
     def _rim_zone(self, e):
+        """(왼쪽, 오른쪽, 위, 아래) 가장자리 위인지 — 작게 보기는 높이 조절 없음"""
         w, h = self.rim.winfo_width(), self.rim.winfo_height()
         m = S(16)                                       # 모서리 판정 범위
-        l, r = e.x < m, e.x > w - m
-        t, b = (False, False) if self.compact else (e.y < m, e.y > h - m)
-        return l, r, t, b
+        top, bottom = (False, False) if self.compact else (e.y < m, e.y > h - m)
+        return e.x < m, e.x > w - m, top, bottom
 
     def _rim_hover(self, e):
-        l, r, t, b = self._rim_zone(e)
-        if (t and l) or (b and r):
+        left, right, top, bottom = self._rim_zone(e)
+        if (top and left) or (bottom and right):
             cur = "size_nw_se"
-        elif (t and r) or (b and l):
+        elif (top and right) or (bottom and left):
             cur = "size_ne_sw"
-        elif l or r:
+        elif left or right:
             cur = "size_we"
-        elif t or b:
+        elif top or bottom:
             cur = "size_ns"
         else:
             cur = ""
@@ -124,20 +122,24 @@ class WindowMixin:
     def _resize_move(self, e):
         if not self._resize:
             return
-        (l, r, t, b), sx, sy, (x, y, w, h) = self._resize
+        (left, right, top, bottom), sx, sy, (x, y, w, h) = self._resize
         dx, dy = e.x_root - sx, e.y_root - sy
-        L, T, Rr, B = work_area(self.root)
-        cw = lambda v: max(S(W_MIN), min(v, S(W_MAX), Rr - L))
-        ch = lambda v: max(S(H_MIN), min(v, B - T))
-        if l:
+        x0, y0, x1, y1 = work_area(self.root)
+
+        def cw(v):
+            return max(S(W_MIN), min(v, S(W_MAX), x1 - x0))
+
+        def ch(v):
+            return max(S(H_MIN), min(v, y1 - y0))
+        if left:
             nw = cw(w - dx)
             x, w = x + w - nw, nw
-        elif r:
+        elif right:
             w = cw(w + dx)
-        if t:
+        if top:
             nh = ch(h - dy)
             y, h = y + h - nh, nh
-        elif b:
+        elif bottom:
             h = ch(h + dy)
         self._set_geo(x, y, w, h)
 
@@ -194,32 +196,21 @@ class WindowMixin:
 
     # ---------- Win+D 대응 · 전역 단축키 ----------
     def _hwnd(self):
-        if not self._hwnd_cache and user32:
-            self._hwnd_cache = user32.GetAncestor(self.root.winfo_id(), 2)    # GA_ROOT
+        if not self._hwnd_cache:
+            self._hwnd_cache = winapi.root_hwnd(self.root.winfo_id())
         return self._hwnd_cache
-
-    def _set_z(self, top):
-        hwnd = self._hwnd()
-        if hwnd:
-            user32.SetWindowPos(hwnd, ctypes.c_void_p(-1 if top else -2), 0, 0, 0, 0,
-                              0x0001 | 0x0002 | 0x0010)    # NOSIZE | NOMOVE | NOACTIVATE
 
     def _watch_desktop(self):
         """바탕화면 보기(Win+D)로 바탕화면이 맨 앞에 오면 위젯을 그 위로 다시 올림 (0.4초마다)"""
-        if user32 is None:
+        if not winapi.IS_WIN:
             return
         try:
-            hwnd = self._hwnd()
-            fg = user32.GetForegroundWindow()
-            buf = ctypes.create_unicode_buffer(64)
-            if fg:
-                user32.GetClassNameW(fg, buf, 64)
-            desk = buf.value in ("WorkerW", "Progman")
+            hwnd, fg = self._hwnd(), winapi.foreground()
+            desk = winapi.is_desktop(fg)
             if desk:
-                if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
-                    user32.ShowWindow(hwnd, 4)                 # SW_SHOWNOACTIVATE
+                winapi.ensure_shown(hwnd)
                 if not self._desk_mode:
-                    self._set_z(True)
+                    winapi.set_topmost(hwnd, True)
             elif self._summoned:
                 # 단축키로 불러온 뒤: 위젯을 한 번 쓰고 다른 창으로 넘어가면 원래대로
                 if fg == hwnd:
@@ -227,9 +218,9 @@ class WindowMixin:
                 elif fg and (fg != self._summon_prev_fg or self._summon_own):
                     self._summoned = False
                     if not self.topmost:
-                        self._set_z(False)
+                        winapi.set_topmost(hwnd, False)
             elif self._desk_mode and not self.topmost:
-                self._set_z(False)
+                winapi.set_topmost(hwnd, False)
             self._desk_mode = desk
         except Exception as e:
             if not self._watch_logged:
@@ -238,38 +229,25 @@ class WindowMixin:
         self.root.after(400, self._watch_desktop)
 
     def _start_hotkey(self):
-        if user32 is None:
-            return
-
-        def run():
-            for _ in range(20):        # 재시작 직후엔 이전 프로세스가 잠깐 잡고 있을 수 있음
-                if user32.RegisterHotKey(None, 1, HOTKEY_MODS, HOTKEY_VK):
-                    break
-                time.sleep(0.5)
-            else:
-                self.root.after(0, lambda: self._toast(f"단축키 {HOTKEY_LABEL} 사용 불가", ms=6000))
-                return
-            msg = ctypes.wintypes.MSG()
-            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-                if msg.message == 0x0312:                    # WM_HOTKEY
-                    self.root.after(0, self.summon)
-        threading.Thread(target=run, daemon=True, name="hotkey").start()
+        winapi.listen_hotkey(
+            HOTKEY_MODS, HOTKEY_VK,
+            on_press=lambda: self.root.after(0, self.summon),
+            on_fail=lambda: self.root.after(
+                0, lambda: self._toast(f"단축키 {HOTKEY_LABEL} 사용 불가", ms=6000)))
 
     def summon(self):
         """단축키: 위젯을 맨 앞으로 불러오기 (이미 앞에 있으면 다시 뒤로)"""
         hwnd = self._hwnd()
-        if self._summoned and user32.GetForegroundWindow() == hwnd:
+        if self._summoned and winapi.foreground() == hwnd:
             self._summoned = False
             if not self.topmost:
-                self._set_z(False)
+                winapi.set_topmost(hwnd, False)
             self.root.lower()
             return
-        self._summon_prev_fg = user32.GetForegroundWindow()
+        self._summon_prev_fg = winapi.foreground()
         self._summon_own = False
         self._summoned = True
-        user32.ShowWindow(hwnd, 5)                             # SW_SHOW
-        self._set_z(True)
-        user32.SetForegroundWindow(hwnd)
+        winapi.bring_to_front(hwnd)
         self.root.focus_force()
         self.focus_quick()                 # 불러오면 바로 입력할 수 있게
         self._clip_check()

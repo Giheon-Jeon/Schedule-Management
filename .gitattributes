@@ -1,0 +1,7 @@
+# 줄바꿈: .bat 는 CRLF 여야 cmd 가 안정적으로 읽음 · 나머지는 LF
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+
+# 릴리스 ZIP 에서 뺄 것 (위젯 실행과 무관)
+.github export-ignore

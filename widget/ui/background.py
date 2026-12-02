@@ -46,6 +46,7 @@ class BackgroundMixin:
             pull = git_pull()
             changed = code_signature() != self._sig
             return pull, changed, (script_compiles() and tests_pass()) if changed else True
+
         def done(res):
             pull, changed, ok = res or ("error", False, True)
             self._after_update(pull, changed, ok, manual)
@@ -101,12 +102,20 @@ class BackgroundMixin:
         self.data["window"]["autostart"] = on
         self._persist(None)
         self._toast("자동 실행 설정 중…", ms=30000)
+
         def done(ok):
             msg = ("자동 실행 켬" if on else "자동 실행 끔") if ok else "자동 실행 설정 실패 (error.log)"
             self._toast(msg, ms=3000)
         self._in_background(lambda: write_autostart(on), done)    # PowerShell 이 1초쯤 걸림
 
     # ---------- 클립보드 메모 알아보기 ----------
+    def clipboard_text(self):
+        """클립보드의 글 (비었거나 글이 아니면 '')"""
+        try:
+            return self.root.clipboard_get()
+        except Exception:       # TclError — 비었거나 그림 등 글이 아닌 내용
+            return ""
+
     def _remember_clip(self, text):
         k = clip_key(text)
         self._clip_seen.add(k)
@@ -121,9 +130,8 @@ class BackgroundMixin:
         if (self._dnd or self._resize or self._snack_job        # 되돌리기 알림을 덮지 않음
                 or self.root.grab_current() is not None):       # 대화상자가 열려 있음
             return
-        try:
-            text = self.root.clipboard_get()
-        except Exception:                                       # 비었거나 글자가 아님
+        text = self.clipboard_text()
+        if not text:
             return
         k = clip_key(text)
         if k in self._clip_seen or k == self.data["window"].get("clip"):

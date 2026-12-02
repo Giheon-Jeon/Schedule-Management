@@ -4,6 +4,7 @@ import tkinter as tk
 from ..config import C, S, IMPORT_PALETTE
 from ..model import category_usage, category_fallback
 from . import modal
+from .kit import label
 
 
 class CategoryDialog:
@@ -12,14 +13,10 @@ class CategoryDialog:
         self.use = category_usage(app.data)
         self.rows = []
         self._pal_row = None
-        top, wrap = modal.create(app)
-        self.top = top
+        self.top, wrap = modal.create(app)
         modal.header(wrap, app, "카테고리 관리")
-
-        inner = tk.Frame(wrap, bg=C["bg"])
-        inner.pack(fill="both", expand=True, padx=S(16), pady=S(14))
-        tk.Label(inner, text="색 칸을 누르면 색을 바꿀 수 있습니다", font=app.f_status,
-                 bg=C["bg"], fg=C["muted"]).pack(anchor="w", pady=(0, S(8)))
+        inner = modal.body(wrap)
+        modal.hint(app, inner, "색 칸을 누르면 색을 바꿀 수 있습니다").pack(anchor="w", pady=(0, S(8)))
         self.box = tk.Frame(inner, bg=C["bg"])
         self.box.pack(fill="x")
         for c in app.data["categories"]:
@@ -30,14 +27,13 @@ class CategoryDialog:
         app._txt(tools, "＋ 새 카테고리", self._new, font=app.f_act_b, fg=C["accent"],
                  hi=C["accent_dk"]).pack(side="left")
         self.btn_clean = app._txt(tools, "", self._clean, font=app.f_act, fg=C["sub"])
-        self.msg = tk.Label(inner, text="", font=app.f_status, bg=C["bg"], fg=C["muted"],
-                            wraplength=S(288), justify="left", anchor="w")
+        self.msg = modal.hint(app, inner, "", wraplength=S(288), justify="left", anchor="w")
         self.msg.pack(fill="x", pady=(S(10), S(14)))
 
         modal.button_row(app, inner, "저장", self._save, self._close)
         self._refresh()
-        top.bind("<Return>", lambda e: self._save())
-        top.bind("<Escape>", lambda e: self._close())
+        self.top.bind("<Return>", lambda e: self._save())
+        self.top.bind("<Escape>", lambda e: self._close())
 
     # ----- 줄 -----
     def _add_row(self, name, color, orig):
@@ -55,8 +51,7 @@ class CategoryDialog:
         dl = app._txt(line, "삭제", lambda: self._toggle_del(r), font=app.f_act,
                       fg=C["muted"], hi=C["danger_fg"])
         dl.pack(side="right", padx=(S(8), 0))
-        info = tk.Label(line, text="", font=app.f_status, bg=C["bg"], fg=C["muted"],
-                        width=5, anchor="e")
+        info = label(line, "", app.f_status, C["muted"], width=5, anchor="e")
         info.pack(side="right")
         e = tk.Entry(line, font=app.f_item, relief="flat", bd=0, width=1,
                      highlightthickness=1, highlightbackground=C["field_bd"],
@@ -193,7 +188,7 @@ class CategoryDialog:
         bad = [r for r in self.rows if r["orig"] is not None and not r["deleted"]
                and not r["entry"].get().strip()]
         for r in self.rows:
-            r["entry"].configure(highlightbackground=C["danger_fg"] if r in bad else C["field_bd"])
+            modal.mark_invalid(r["entry"], r in bad)
         if bad:
             self.msg.configure(text="이름을 비울 수 없습니다", fg=C["danger_fg"])
             return
