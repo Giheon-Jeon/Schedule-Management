@@ -57,8 +57,9 @@ class WindowMixin:
             self.tabs.pack(side="left")
             self.row1.pack_configure(pady=(S(10), S(4)))
             self.row2.pack(fill="x", padx=S(14), pady=(0, S(10)))
-            self.footer.pack(side="bottom", fill="x", before=self.body_wrap)
-            self.footer_sep.pack(side="bottom", fill="x", before=self.body_wrap)
+            below = self.qbar if self.qbar.winfo_manager() else self.body_wrap
+            self.footer.pack(side="bottom", fill="x", before=below)      # 맨 아래: 푸터
+            self.footer_sep.pack(side="bottom", fill="x", before=below)
             self.btn_mode.configure(text="—")
 
     def toggle_compact(self):
@@ -82,6 +83,8 @@ class WindowMixin:
         """작게 보기 높이를 내용에 맞춤 (아래쪽 끝은 그대로 두고 위로 늘거나 줄어듦)"""
         need = (self.header.winfo_reqheight() + S(3) + self.body.winfo_reqheight()
                 + 2 * S(RIM) + 2)
+        if self.qbar.winfo_manager():
+            need += self.qbar.winfo_reqheight()
         if self._banner is not None and self._banner.winfo_exists():
             need += self._banner.winfo_reqheight()
         l, t, r, b = work_area(self.root)
@@ -268,4 +271,5 @@ class WindowMixin:
         self._set_z(True)
         user32.SetForegroundWindow(hwnd)
         self.root.focus_force()
+        self.focus_quick()                 # 불러오면 바로 입력할 수 있게
         self._clip_check()

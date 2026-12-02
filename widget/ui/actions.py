@@ -212,6 +212,8 @@ class ActionsMixin:
         self._toast(f"{verb} · {label}", action=action)
 
     def _on_ctrl_key(self, e):
+        if e.widget is self.q_entry and self.q_entry.get():
+            return                                          # 입력 중에는 글자 편집 키로 둠
         if e.keycode == 90:                                 # Z (Shift 함께면 다시 실행)
             self.redo() if e.state & 0x1 else self.undo()
             return "break"
@@ -220,8 +222,10 @@ class ActionsMixin:
             return "break"
 
     def _take_focus(self, e):
-        """클릭하면 키보드 입력(Ctrl+Z)을 받을 수 있게"""
-        if self.root.focus_get() is None:
+        """클릭하면 키보드 입력(Ctrl+Z)을 받을 수 있게 — 입력줄 밖을 누르면 입력줄에서 나감"""
+        if e.widget is not self.q_entry and self.root.focus_get() is self.q_entry:
+            self.root.focus_set()
+        elif self.root.focus_get() is None:
             try:
                 self.root.focus_force()
             except tk.TclError:

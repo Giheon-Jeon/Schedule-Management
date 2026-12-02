@@ -15,7 +15,7 @@ import datetime as dt
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from widget import config as cfg, model, notes, storage, winapi, updater  # noqa: E402
+from widget import config as cfg, model, notes, storage, winapi, updater, quickadd  # noqa: E402
 from widget.ui import kit, modal, dialogs, import_export, categories, app  # noqa: E402
 
 TODAY = dt.date.today()
@@ -567,6 +567,22 @@ class WidgetSmokeTest(unittest.TestCase):
         self.assertIn("알바", [c["name"] for c in app.data["categories"]])
         self.assertIn(dlg.cat, [c["name"] for c in app.data["categories"]])
         dlg._save()
+        # 빠른 추가: 입력 → 미리보기 → Enter → 그 날짜에 들어가고 입력줄은 비워짐
+        app.focus_quick()
+        app.q_entry.insert(0, "내일 보고서 ** #운동")
+        app._quick_update()
+        app._quick_submit()
+        tomorrow = app.data["items"][model.iso(TODAY + dt.timedelta(days=1))]
+        self.assertEqual((tomorrow[-1]["text"], tomorrow[-1]["important"], tomorrow[-1]["category"]),
+                         ("보고서", True, "운동"))
+        self.assertEqual(app.q_entry.get(), "")
+        app.toggle_compact()
+        app.q_entry.insert(0, "매주 화목 헬스")
+        app._quick_update()
+        app._quick_submit()
+        app.toggle_compact()
+        self.assertTrue(any(r["text"] == "헬스" for r in app.data["recurring"]))
+        app._quick_clear()
         # 자동 실행: 꺼져 있으면 알림줄로 '켜기' 제안
         app._hide_snack()
         app._check_autostart()
@@ -686,6 +702,46 @@ class UpdaterTest(unittest.TestCase):
             updater.spawn = saved_spawn
         self.assertEqual(launched[0][0], os.path.join(cfg.FALLBACK_DIR, "schedule_widget.pyw"))
         self.assertIn("--fallback", launched[0])
+
+
+class QuickAddTest(unittest.TestCase):
+    WED = dt.date(2026, 12, 2)                    # 수요일 기준
+    CATS = [{"name": "공부", "color": "#000"}, {"name": "운동", "color": "#000"},
+            {"name": "학교 일정", "color": "#000"}]
+
+    def q(self, line):
+        return quickadd.parse_quick(line, self.WED, self.CATS, "공부")
+
+    def when(self, line):
+        p = self.q(line)
+        return (p["text"], p["date"] - self.WED)
+
+    def test_dates(self):
+        D = dt.timedelta
+        self.assertEqual(self.when("과제 제출"), ("과제 제출", D(0)))
+        self.assertEqual(self.when("내일 과제"), ("과제", D(1)))
+        self.assertEqual(self.when("모레 영화"), ("영화", D(2)))
+        self.assertEqual(self.when("금 동아리 회의"), ("동아리 회의", D(2)))
+        self.assertEqual(self.when("월요일 발표"), ("발표", D(5)))       # 지난 요일 → 다음 주
+        self.assertEqual(self.when("다음주 금 회식"), ("회식", D(9)))
+        self.assertEqual(self.when("다음 주 월 발표"), ("발표", D(5)))
+        self.assertEqual(self.when("12/5 영화"), ("영화", D(3)))
+        self.assertEqual(self.when("매출 월말 정리"), ("매출 월말 정리", D(0)))  # 중간 말은 그대로
+
+    def test_flags(self):
+        p = self.q("보고서 ~12/5 ** #운동")
+        self.assertEqual((p["text"], p["date"], p["due"], p["important"], p["category"]),
+                         ("보고서", dt.date(2026, 12, 5), True, True, "운동"))
+        self.assertEqual(self.q("공부 #학교")["category"], "학교 일정")      # 앞글자로 찾기
+        p = self.q("새 일 #알바")
+        self.assertEqual((p["category"], p["new_category"]), ("알바", True))
+        self.assertIsNone(self.q("내일"))
+        self.assertIsNone(self.q("  ** ~12/9 "))
+
+    def test_repeat(self):
+        p = self.q("매주 화목 헬스")
+        self.assertEqual((p["text"], p["weekdays"], p["date"]), ("헬스", [1, 3], dt.date(2026, 12, 3)))
+        self.assertEqual(self.q("매주 수영")["weekdays"], [2])
 
 
 if __name__ == "__main__":

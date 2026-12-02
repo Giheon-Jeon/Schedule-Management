@@ -8,6 +8,7 @@
   window.py         창 (위치 · 크기 조절 · 작게 보기 · Win+D · 단축키 · 날짜 바뀜)
   feedback.py       알림 (푸터 글자 · 알림줄 · 배너)
   background.py     업데이트 · 자동 실행 · 클립보드 메모 알아보기
+  quickbar.py       빠른 추가 입력줄 · 해석 미리보기
   modal.py          대화상자 공통 틀
   dialogs.py        일정 / 목록 항목 편집
   import_export.py  메모 가져오기 · 보내기

@@ -5,6 +5,7 @@
         주 이동 · 진행률 / 목록 요약 · ＋ 새 목록
   진행 막대
   본문  스크롤되는 캔버스 (views.py 가 매번 다시 그림) + 알림줄
+  빠른 추가 입력줄 (quickbar.py)
   푸터  메모 가져오기 · 보내기 · 상태 글자 · 새로고침
 """
 import datetime as dt
@@ -22,10 +23,11 @@ from .dragdrop import DragDropMixin
 from .window import WindowMixin
 from .feedback import FeedbackMixin
 from .background import BackgroundMixin
+from .quickbar import QuickBarMixin
 
 
 class ScheduleWidget(Kit, ViewMixin, ActionsMixin, DragDropMixin, WindowMixin,
-                     FeedbackMixin, BackgroundMixin):
+                     FeedbackMixin, BackgroundMixin, QuickBarMixin):
     def __init__(self, root):
         self.root = root
         cfg.SCALE = root.winfo_fpixels("1i") / 96.0
@@ -109,6 +111,7 @@ class ScheduleWidget(Kit, ViewMixin, ActionsMixin, DragDropMixin, WindowMixin,
         self.main = tk.Frame(outer, bg=C["bg"])
         self.main.pack(fill="both", expand=True)
         self._build_footer()
+        self._build_quickbar()
         self._build_body()
         self._build_snack()
         self._apply_mode()

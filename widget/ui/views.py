@@ -48,6 +48,7 @@ class ViewMixin:
             ch.destroy()
         self._today_block = None
         self._dnd_targets = []
+        self._show_quickbar(self.compact or self.tab == "week")
         if self.compact:
             self._render_compact()
         elif self.tab == "week":
