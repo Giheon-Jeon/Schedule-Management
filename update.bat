@@ -2,6 +2,8 @@
 REM Weekly Schedule Widget - manual update (pull latest from GitHub + relaunch)
 REM Normally handled automatically by the widget (on start, or its refresh button).
 setlocal
+REM Do not run a git file that happens to sit in this folder
+set "NoDefaultCurrentDirectoryInExePath=1"
 cd /d "%~dp0"
 echo Checking GitHub for updates...
 git pull --ff-only

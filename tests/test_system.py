@@ -3,9 +3,11 @@ import io
 import os
 import re
 import sys
+import shutil
 import subprocess
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 from helpers import ROOT, TempDataCase, write
 from widget import config as cfg, winapi, updater, main
@@ -47,11 +49,43 @@ class AutostartTest(TempDataCase):
         self.assertIn("usage", r.stdout)
 
 
-class ExternalProgramTest(unittest.TestCase):
-    def test_absolute_paths(self):
+class ExternalProgramTest(TempDataCase):
+    """현재 폴더(= 위젯 폴더)에 놓인 같은 이름의 파일이 대신 실행되지 않는지"""
+    SKIP_CWD = "NoDefaultCurrentDirectoryInExePath"
+
+    def setUp(self):
+        self.tmp = self.make_tmp()
+        # 이 변수가 켜진 터미널에서는 문제가 가려지므로 빼고 시험
+        self.env = {k: v for k, v in os.environ.items() if k.upper() != self.SKIP_CWD.upper()}
+
+    def test_powershell_is_absolute(self):
         self.assertTrue(os.path.isabs(winapi.POWERSHELL))
-        git = winapi.find_exe("git")
-        self.assertTrue(git is None or os.path.isabs(git))
+
+    def test_find_exe_ignores_current_folder(self):
+        ext = ".exe" if os.name == "nt" else ""
+        good = os.path.join(self.tmp, "bin", "tool" + ext)
+        write(good, "")
+        write(os.path.join(self.tmp, "cwd", "tool" + ext), "")
+        os.chmod(good, 0o700)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(os.path.join(self.tmp, "cwd"))
+        with mock.patch.dict(os.environ, self.env, clear=True):
+            os.environ["PATH"] = os.pathsep.join(["", ".", "cwd", os.path.dirname(good)])
+            self.assertEqual(winapi.find_exe("tool"), good)
+            os.environ["PATH"] = os.pathsep.join(["", "."])
+            self.assertIsNone(winapi.find_exe("tool"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows 전용")
+    def test_batch_files_ignore_current_folder(self):
+        marker = os.path.join(self.tmp, "planted.txt")
+        for name in ("git", "python", "py"):
+            write(os.path.join(self.tmp, name + ".bat"), f'@echo {name}>> "{marker}"\n')
+        shutil.copytree(os.path.join(ROOT, "scripts"), os.path.join(self.tmp, "scripts"))
+        shutil.copy2(os.path.join(ROOT, "update.bat"), self.tmp)      # git 저장소가 아니라 받기에서 멈춤
+        for bat in ("scripts\\find_python.bat", "update.bat"):
+            subprocess.run([os.environ["COMSPEC"], "/c", os.path.join(self.tmp, bat)], cwd=self.tmp,
+                           env=self.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+        self.assertFalse(os.path.exists(marker), "현재 폴더의 파일이 실행됨")
 
 
 class UpdaterTest(TempDataCase):
@@ -199,6 +233,16 @@ class RepoRulesTest(unittest.TestCase):
         for p in self.scripts(".bat"):
             with open(p, encoding="ascii") as f:
                 self.assertIsNone(re.search(r"'%\w+%", f.read()), os.path.basename(p))
+
+    def test_batch_files_skip_current_folder_before_running_programs(self):
+        """cmd 는 git · python 을 현재 폴더에서 먼저 찾음 → 실행 전에 그 동작을 꺼야 함"""
+        for p in self.scripts(".bat"):
+            with open(p, encoding="ascii") as f:
+                lines = [x.strip() for x in f if not x.strip().upper().startswith(("REM", "ECHO"))]
+            off = next((i for i, x in enumerate(lines) if "NoDefaultCurrentDirectoryInExePath=1" in x), None)
+            run = next((i for i, x in enumerate(lines) if re.search(r"(^|['&(]\s*)(git|python|py|where) ", x)), None)
+            if run is not None:
+                self.assertTrue(off is not None and off < run, os.path.basename(p))
 
     def test_personal_data_ignored(self):
         """개인 일정(data/)은 공개 저장소에 올라가면 안 됨 (git 저장소에서만 확인)"""
