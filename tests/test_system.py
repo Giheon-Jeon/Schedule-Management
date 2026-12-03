@@ -62,6 +62,7 @@ class UpdaterTest(TempDataCase):
         self.patch(cfg, "APP_DIR", self.tmp)
         self.patch(cfg, "FALLBACK_DIR", os.path.join(self.tmp, "data", "fallback"))
         self.patch(cfg, "FALLBACK_MODE", False)
+        self.patch(cfg, "DATA_DIR", os.path.join(self.tmp, "data"))
         self.patch(cfg, "LOG_FILE", os.path.join(self.tmp, "data", "error.log"))
         for rel in ("schedule_widget.pyw", "widget/__init__.py", "widget/ui/app.py",
                     "widget/__pycache__/x.py", "tests/test_x.py"):
@@ -101,7 +102,82 @@ class UpdaterTest(TempDataCase):
         self.assertTrue(updater.tests_pass())
 
     def test_git_pull_without_repo(self):
-        self.assertEqual(updater.git_pull(), "no_git")
+        self.assertEqual(updater.git_pull(), ("no_git", None))
+
+
+@unittest.skipUnless(winapi.find_exe("git"), "git 없음")
+class CheckedPullTest(TempDataCase):
+    """새 버전은 검사를 통과해야만 설치 폴더에 반영되는지 (임시 저장소로 실제 git 실행)"""
+    OK = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        pass\n"
+    FAIL = OK.replace("pass", "self.fail()")
+
+    def setUp(self):
+        tmp = self.make_tmp()
+        self.dev, self.app = os.path.join(tmp, "dev"), os.path.join(tmp, "app")
+        self.git(tmp, "init", "-q", "--bare", "-b", "main", "remote")
+        self.git(tmp, "init", "-q", "-b", "main", "dev")
+        self.git(self.dev, "remote", "add", "origin", "../remote")
+        self.release({".gitattributes": "* text=auto eol=lf\n", "schedule_widget.pyw": "x = 1\n",
+                      "widget/app.py": "x = 1\n", "tests/test_x.py": self.OK})
+        self.git(tmp, "clone", "-q", "remote", "app")
+        self.patch(cfg, "APP_DIR", self.app)
+        self.patch(cfg, "DATA_DIR", os.path.join(tmp, "data"))
+        self.patch(cfg, "LOG_FILE", os.path.join(tmp, "data", "error.log"))
+        self.running = updater.code_signature()
+
+    def git(self, cwd, *args):
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        subprocess.run([winapi.find_exe("git"), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        *args], cwd=cwd, env=env, check=True, capture_output=True, timeout=60)
+
+    def release(self, files):
+        """개발 폴더에서 고쳐 GitHub(임시 저장소)에 올림"""
+        for rel, text in files.items():
+            write(os.path.join(self.dev, *rel.split("/")), text)
+        self.git(self.dev, "add", "-A")
+        self.git(self.dev, "commit", "-qm", "x")
+        self.git(self.dev, "push", "-q", "-u", "origin", "main")
+
+    def edit_installed(self, text):
+        write(os.path.join(self.app, "widget", "app.py"), text)
+
+    def installed(self):
+        with open(os.path.join(self.app, "widget", "app.py"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_nothing_new(self):
+        self.assertEqual(updater.update(self.running), ("none", False, True))
+
+    def test_good_version_applied_and_checked_once(self):
+        self.release({"widget/app.py": "x = 2\n"})
+        roots, real = [], updater.tests_pass
+        self.patch(updater, "tests_pass", lambda root=None: roots.append(root) or real(root))
+        self.assertEqual(updater.update(self.running), ("pulled", True, True))
+        self.assertEqual(self.installed(), "x = 2\n")
+        self.assertEqual(len(roots), 1)
+        self.assertNotIn(roots[0], (None, self.app))                # 설치 폴더가 아닌 곳에서 검사
+        self.assertFalse(os.path.exists(roots[0]))                  # 검사용 폴더는 지움
+
+    def test_failing_version_never_reaches_install_folder(self):
+        for bad in ({"widget/app.py": "x = (\n"},
+                    {"widget/app.py": "x = 3\n", "tests/test_x.py": self.FAIL}):
+            self.release(bad)
+            self.assertEqual(updater.update(self.running), ("rejected", False, True))
+            self.assertEqual(self.installed(), "x = 1\n")
+        self.release({"widget/app.py": "x = 4\n", "tests/test_x.py": self.OK})    # 고친 버전은 받음
+        self.assertEqual(updater.update(self.running), ("pulled", True, True))
+        self.assertEqual(self.installed(), "x = 4\n")
+
+    def test_local_edit_is_kept(self):
+        self.release({"widget/app.py": "x = 2\n"})
+        self.edit_installed("x = 99\n")
+        self.assertEqual(updater.update(updater.code_signature()), ("conflict", False, True))
+        self.assertEqual(self.installed(), "x = 99\n")
+
+    def test_local_edit_mixed_with_new_version_is_checked_again(self):
+        self.release({"widget/new.py": "y = 1\n"})
+        self.edit_installed("x = (\n")
+        self.assertEqual(updater.update(self.running), ("pulled", True, False))
 
 
 class RepoRulesTest(unittest.TestCase):

@@ -5,7 +5,7 @@ import threading
 from .. import config as cfg
 from ..notes import clip_key, looks_like_note
 from ..storage import log_error
-from ..updater import code_signature, script_compiles, tests_pass, git_pull, save_fallback, restart
+from ..updater import update, save_fallback, restart
 from ..winapi import (autostart_state, write_autostart, acquire_single_instance,
                       release_single_instance)
 
@@ -35,22 +35,16 @@ class BackgroundMixin:
 
     # ---------- 새 버전 반영 ----------
     def check_update(self, manual=False):
-        """GitHub 에서 받아오고(pull), 디스크의 코드가 실행 중인 코드와 다르면 검사 후 재시작"""
+        """GitHub 의 새 버전을 검사 후 받아오고, 디스크의 코드가 실행 중인 코드와 다르면 재시작"""
         if self._updating:
             return
         self._updating = True
         if manual:
             self._toast("확인 중…", ms=60000)
 
-        def work():
-            pull = git_pull()
-            changed = code_signature() != self._sig
-            return pull, changed, (script_compiles() and tests_pass()) if changed else True
-
         def done(res):
-            pull, changed, ok = res or ("error", False, True)
-            self._after_update(pull, changed, ok, manual)
-        self._in_background(work, done)
+            self._after_update(*(res or ("error", False, True)), manual)
+        self._in_background(lambda: update(self._sig), done)
 
     def _after_update(self, pull, changed, ok, manual):
         self._updating = False
@@ -60,8 +54,8 @@ class BackgroundMixin:
             return
         if not manual:
             return
-        if changed and not ok:
-            self._toast("새 코드 검사 실패 — 재시작 안 함 (error.log)", ms=5000)
+        if pull == "rejected" or not ok:
+            self._toast("새 코드 검사 실패 — 지금 버전 유지 (error.log)", ms=5000)
         elif pull == "conflict":
             self._toast("충돌로 받기 실패", ms=4000)
         elif pull in ("error", "no_remote", "no_git"):
