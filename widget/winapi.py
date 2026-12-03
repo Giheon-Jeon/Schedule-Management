@@ -1,11 +1,10 @@
 """Windows 연동 — 고해상도(DPI) · 작업 영역 · 중복 실행 방지 · 창 순서 · 전역 단축키 · 자동 실행
 
-외부 프로그램(PowerShell · git)은 절대 경로로 실행한다 — 현재 폴더나 PATH 앞쪽에 놓인
-같은 이름의 파일이 대신 실행되지 않게."""
+외부 프로그램(PowerShell · git)은 절대 경로로 실행한다 — 현재 폴더에 놓인 같은 이름의 파일이
+대신 실행되지 않게."""
 import os
 import sys
 import time
-import shutil
 import ctypes
 import ctypes.wintypes as wt
 import threading
@@ -165,8 +164,16 @@ POWERSHELL = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"),
 
 
 def find_exe(name):
-    """PATH 에서만 찾은 절대 경로 (현재 폴더는 보지 않음). 없으면 None"""
-    return shutil.which(name, path=os.environ.get("PATH", os.defpath))
+    """PATH 의 절대 경로 폴더에서만 찾음 (현재 폴더는 보지 않음). 없으면 None
+    shutil.which 는 Windows 에서 path 를 따로 줘도 현재 폴더를 먼저 보기 때문에 쓰지 않는다."""
+    if IS_WIN:
+        name += ".exe"
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        d = d.strip('"')
+        p = os.path.join(d, name)
+        if os.path.isabs(d) and os.path.isfile(p) and os.access(p, os.X_OK):
+            return p
+    return None
 
 
 def pythonw_exe():

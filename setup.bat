@@ -7,6 +7,8 @@ REM   1) register autostart (runs at boot, no console window)
 REM   2) launch the widget now
 REM ====================================================================
 setlocal
+REM Do not run a git/python file that happens to sit in the current folder
+set "NoDefaultCurrentDirectoryInExePath=1"
 
 REM --- run from a temp copy: step 0 may rewrite this very file, and cmd
 REM     misbehaves when the running batch file changes underneath it ---
