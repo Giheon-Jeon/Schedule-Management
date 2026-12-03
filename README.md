@@ -11,11 +11,13 @@ Sticky Notes에 쓰던 메모를 붙여넣으면 주간 일정 · D-day · 할 �
 ![메모리](https://img.shields.io/badge/%EB%A9%94%EB%AA%A8%EB%A6%AC-%EC%95%BD_45MB-6366F1)
 [![CI](https://github.com/Giheon-Jeon/Schedule-Management/actions/workflows/ci.yml/badge.svg)](https://github.com/Giheon-Jeon/Schedule-Management/actions/workflows/ci.yml)
 
-**[🚀 설치](#-설치)** · [✨ 기능](#-주요-기능) · [📖 사용법](#-사용법) · [📝 메모 규칙](#-메모-작성-규칙) · [❓ 문제 해결](#-문제-해결) · [🧑‍💻 개발](#-개발)
+**[🚀 설치](#-설치)** · [✨ 기능](#-주요-기능) · [📖 사용법](#-사용법) · [📝 메모 규칙](#-메모-작성-규칙) · [❓ 문제 해결](#-문제-해결) · [🔧 개발](#-개발)
 
-<img src="docs/screenshot-week.png" width="260" alt="주간 탭"> <img src="docs/screenshot-lists.png" width="260" alt="전체 탭"> <img src="docs/screenshot-import.png" width="260" alt="메모 가져오기 창">
+| 주간 | 전체 목록 | 작게 보기 | 메모 가져오기 |
+|:-:|:-:|:-:|:-:|
+| <img src="docs/screenshot-week.png" width="180" alt="주간 탭"> | <img src="docs/screenshot-lists.png" width="180" alt="전체 탭"> | <img src="docs/screenshot-compact.png" width="180" alt="작게 보기"> | <img src="docs/screenshot-import.png" width="180" alt="메모 가져오기 창"> |
 
-<sub>주간 탭 · 전체 탭 · 메모 가져오기 &nbsp;(예시 데이터)</sub>
+<sub>화면은 모두 예시 데이터입니다</sub>
 
 </div>
 
@@ -23,7 +25,7 @@ Sticky Notes에 쓰던 메모를 붙여넣으면 주간 일정 · D-day · 할 �
 
 ## 🚀 설치
 
-**PowerShell** 을 열고 아래 한 줄을 붙여넣으면 끝입니다.
+시작 메뉴에서 **PowerShell** 을 열고 아래 한 줄을 붙여넣으면 끝입니다.
 
 ```powershell
 irm https://raw.githubusercontent.com/Giheon-Jeon/Schedule-Management/main/install.ps1 | iex
@@ -32,6 +34,7 @@ irm https://raw.githubusercontent.com/Giheon-Jeon/Schedule-Management/main/insta
 - Python · Git이 없으면 설치할지 물어봅니다 (winget)
 - `%LOCALAPPDATA%\ScheduleWidget` 에 설치 → 자동 시작 등록 → 바로 실행
 - 설치가 끝나면 화면 **오른쪽 아래**에 위젯이 뜨고, 다음부터는 컴퓨터를 켤 때 자동으로 실행됩니다
+- 같은 줄을 한 번 더 실행하면 최신 버전으로 업데이트됩니다
 
 <details>
 <summary><b>다른 방법 · ZIP 다운로드 / git clone</b></summary>
@@ -69,18 +72,19 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 - **주간 보기** — 월~일을 한 화면에, 오늘은 강조 · 빈 날은 한 줄로
 - **D-day** — 마감에 `D-3` 배지, 위쪽 **다가오는 일정**에 모아 보기
 - **진행률** — `3/12 완료` + 진행 막대 (다 끝내면 초록색)
-- **작게 보기** — `—` 를 누르면 오늘 할 일 + 다가오는 마감만
+- **작게 보기 · 크기 조절** — `—` 를 누르면 오늘 할 일 + 다가오는 마감 3개만, 가장자리를 끌면 크기 조절
 - **전체 목록** — 기말고사 준비 · 방학 계획처럼 날짜 없는 할 일
 
 #### ✏️ 빠르게 정리
 - **빠른 추가** — `내일 과제 ~12/5 **` 처럼 한 줄 쓰고 <kbd>Enter</kbd>
-- **끌어서 옮기기** — 다른 요일로, 순서 바꾸기
+- **끌어서 옮기기** — 다른 요일로, 순서 바꾸기 (전체 탭에서는 다른 목록으로)
 - **미루기 · 이월** — 우클릭으로 내일 / 다음 주로, 못 끝낸 일은 버튼 한 번에 오늘로
 - **반복 일정** — 헬스 · 수업처럼 매주 하는 일은 요일만 골라 두면 자동으로
-- **과목 태그 · 카테고리** — `[알고리즘] 복습` → 색 태그, 카테고리 이름 · 색은 위젯 안에서 관리
+- **과목 태그** — `[알고리즘] 복습` → 색 태그 (같은 과목은 항상 같은 색)
+- **카테고리 관리** — 이름 · 색 바꾸기, 추가 · 삭제 · 합치기, 안 쓰는 것 한 번에 정리
 
 #### 🛡️ 걱정 없이
-- **실행 취소** — <kbd>Ctrl</kbd>+<kbd>Z</kbd> 한 번이면 되돌리기
+- **실행 취소** — 실수로 지우거나 덮어써도 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 또는 알림줄의 `되돌리기` 한 번
 - **자동 백업 · 복구** — 매일 백업, 파일이 깨지면 최신 백업에서 자동 복구
 - **자동 업데이트** — 새 버전은 검사를 통과해야만 적용, 고장 나면 이전 버전으로
 - **단축키** — <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd> 로 언제든 불러오기, <kbd>Win</kbd>+<kbd>D</kbd> 를 눌러도 남아 있음
@@ -106,11 +110,13 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 |---|---|
 | 체크박스 클릭 | 완료 / 완료 해제 |
 | 글자 클릭 | 편집 창 (내용 · 카테고리 · D-day · 매주 반복 · 삭제) |
-| 항목 **끌기** | 다른 요일로 옮기기 · 순서 바꾸기 (보라색 선이 놓일 자리) |
-| 항목 **우클릭** | 오늘로 · 내일로 · 다음 주로 · 중요 · D-day · 반복 끝내기 |
+| 항목 **끌기** | 다른 요일 · 다른 목록으로 옮기기 · 순서 바꾸기 (보라색 선이 놓일 자리) |
+| 항목 **우클릭** | 오늘로 · 내일로 · 다음 주로 · 중요 · D-day · 삭제 |
+| 반복 항목 **우클릭** | `이번만 삭제` · `반복 끝내기` (이번이 마지막) |
 | 빈 곳 **우클릭** | 되돌리기 · 카테고리 관리 · Windows 시작 시 자동 실행 |
 | 아래 입력줄 + <kbd>Enter</kbd> | 일정 추가 ([빠른 추가 쓰는 법](#-빠른-추가-쓰는-법)) |
 | 날짜 오른쪽 `＋` | 그 날짜에 일정 추가 |
+| `전체` 탭 → `＋ 새 목록` / 목록의 `＋` | 날짜 없는 할 일 추가 |
 | 노란 막대의 `오늘로 옮기기` | 지난 날 못 끝낸 일을 오늘로 |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | 되돌리기 / 다시 실행 |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd> | 위젯 불러오기 → 바로 입력줄에 쓰기 (한 번 더 누르면 다시 뒤로) |
@@ -131,13 +137,16 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 | 가장자리 | 테두리 끌기 | 크기 조절 (기억됨 · 작게 보기에서는 폭만) |
 | 본문 | 다가오는 일정 클릭 | 그 주로 이동 (목록 항목이면 전체 탭) |
 | 본문 | 목록 이름 클릭 · `편집` | 접기/펼치기 · 이름 변경/삭제 |
-| 전체 탭 | `＋ 새 목록` · 목록의 `＋` | 목록 만들기 · 할 일 추가 |
 | 아래 | `메모 · 가져오기` / `보내기` | Sticky Notes ↔ 위젯 |
 | 아래 | `새로고침` | 최신 버전 받아서 다시 불러오기 |
 
 </details>
 
 ### ⚡ 빠른 추가 쓰는 법
+
+아래 입력줄에 한 줄 쓰고 <kbd>Enter</kbd>. 어떻게 들어갈지 **바로 아래에 미리** 보여 줍니다.
+
+<img src="docs/screenshot-quickadd.png" width="340" alt="빠른 추가 입력줄과 미리보기">
 
 | 이렇게 쓰면 | 이렇게 들어감 |
 |---|---|
@@ -151,7 +160,6 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 | `헬스 #운동` | 카테고리 `운동` (앞글자만 써도 됨, 없으면 새로 만듦) |
 | `매주 화목 헬스` | 매주 화 · 목 **반복** |
 
-> 입력하는 동안 `12/5 (금) · 마감 D-3 · 중요 · 공부` 처럼 어떻게 들어갈지 미리 보여 줍니다.
 > 날짜 말(`내일` · `금` · `12/5`)은 **맨 앞**에 쓸 때만 날짜로 봅니다.
 
 ---
@@ -202,7 +210,7 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 
 - 글머리표는 `⦁` `•` `-` `*` `●` `1.` 등 대부분 인식합니다.
 - 연도는 오늘과 가까운 해로 자동 판단합니다. 이번 주가 아닌 날짜도 그 날짜에 저장되어 D-day가 계속 줄어듭니다.
-- 메모에서 `(매주)` 줄을 지워도 반복은 그대로입니다. 그만하려면 위젯에서 우클릭 → `반복 끝내기`.
+- 반복 일정은 메모에 안 적어도 매주 자동으로 들어갑니다. `(매주)` 줄을 지워도 반복은 그대로이니, 그만하려면 위젯에서 우클릭 → `반복 끝내기`.
 
 </details>
 
@@ -261,6 +269,7 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 - 색 칸을 누르면 색을 고를 수 있습니다
 - 이름을 바꾸면 그 카테고리의 일정과 메모 섹션 이름도 함께 바뀝니다
 - 이미 있는 이름으로 바꾸면 하나로 합쳐지고, 삭제한 카테고리의 일정은 `기타`로 옮겨집니다
+- 잘못 바꿨다면 <kbd>Ctrl</kbd>+<kbd>Z</kbd>
 
 </details>
 
@@ -290,7 +299,7 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 
 ---
 
-## 🧑‍💻 개발
+## 🔧 개발
 
 ### 기술 스택
 
@@ -411,6 +420,7 @@ Schedule-Management/
 - `subprocess` 는 `shell` 없이 인자 목록으로만 실행
 - 새 버전은 **임시 폴더에서 문법 검사 + 테스트를 통과한 커밋만** 설치 폴더에 반영(빨리 감기만) — 검사를 못 돌리면 반영하지 않음
 - git 이 비밀번호를 묻느라 멈추지 않게 함 (`GIT_TERMINAL_PROMPT=0`)
+- 일정 파일을 읽을 때 값의 모양을 검사 — 틀린 색 이름 · 형식 때문에 시작하다 죽지 않게
 - CI 는 읽기 권한만 쓰고, 액션은 커밋 해시로 고정 · 릴리스 단계만 쓰기 권한
 
 </details>
