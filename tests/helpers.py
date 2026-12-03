@@ -4,6 +4,7 @@
 경로는 TempDataCase.use_temp_data() 로 임시 폴더에, 함수는 self.patch() 로 가짜를 끼운다."""
 import os
 import sys
+import stat
 import shutil
 import tempfile
 import unittest
@@ -95,6 +96,17 @@ def write(path, text):
         f.write(text)
 
 
+def remove_tree(path):
+    """폴더 지우기 (git 이 만든 읽기 전용 파일도). 백신 등이 잡고 있어 못 지워도 테스트 실패는 아님"""
+    def retry(fn, p, _exc):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            fn(p)
+        except OSError:
+            pass
+    shutil.rmtree(path, onexc=retry)
+
+
 class TempDataCase(unittest.TestCase):
     """임시 폴더 · 바꿔 끼우기를 테스트가 끝나면 자동으로 되돌림"""
 
@@ -105,7 +117,7 @@ class TempDataCase(unittest.TestCase):
 
     def make_tmp(self):
         tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp, True)
+        self.addCleanup(remove_tree, tmp)
         return tmp
 
     def use_temp_data(self):
