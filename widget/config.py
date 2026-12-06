@@ -1,4 +1,4 @@
-"""경로 · 화면 상수 · 색 · 배율.
+"""경로 · 화면 상수 · 카테고리 색 · 배율.
 경로는 테스트에서 바꿔 끼울 수 있도록 다른 모듈에서 `cfg.DATA_FILE` 처럼 모듈 이름으로 참조한다."""
 import os
 import sys
@@ -46,42 +46,11 @@ DEFAULT_CATEGORIES = [
 WEEKDAYS_KR = ["월", "화", "수", "목", "금", "토", "일"]
 WEEKDAY_IDX = {d: i for i, d in enumerate(WEEKDAYS_KR)}
 
-# ---------- 색 ----------
+# ---------- 카테고리 · 목록 색 (화면 색은 theme.py) ----------
 IMPORT_PALETTE = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#8b5cf6",
                   "#ec4899", "#14b8a6", "#f97316", "#0ea5e9", "#64748b"]
 LIST_PALETTE = ["#6366f1", "#0ea5e9", "#14b8a6", "#f59e0b",
                 "#ec4899", "#8b5cf6", "#22c55e", "#f97316"]
-# 과목 태그 색 (배경, 글자) — 이름 해시로 항상 같은 색
-TAG_COLORS = [("#eef2ff", "#4338ca"), ("#e0f2fe", "#0369a1"), ("#dcfce7", "#15803d"),
-              ("#fce7f3", "#be185d"), ("#ede9fe", "#6d28d9"), ("#ccfbf1", "#0f766e"),
-              ("#f1f5f9", "#334155")]
-C = {
-    "frame":    "#cdd5e3",
-    "bg":       "#ffffff",
-    "sep":      "#edf0f5",
-    "title":    "#0f172a",
-    "sub":      "#64748b",
-    "muted":    "#a3adbb",
-    "text":     "#1f2937",
-    "accent":   "#6366f1",
-    "accent_dk": "#4f46e5",
-    "today_bg": "#f5f6ff",
-    "up_bg":    "#fbfcfe",
-    "chip_bg":  "#eef1f6",
-    "chip_fg":  "#64748b",
-    "done":     "#c3cbd8",
-    "btn":      "#64748b",
-    "btn_hi":   "#0f172a",
-    "field_bd": "#dbe1ea",
-    "sat_bg":   "#e4edff", "sat_fg": "#2563eb",
-    "sun_bg":   "#ffe4e6", "sun_fg": "#dc2626",
-    "danger_bg": "#fee2e2", "danger_fg": "#dc2626",
-    "warn_bg":  "#ffedd5", "warn_fg": "#c2410c",
-    "imp_bg":   "#fff7e6", "imp_fg": "#b45309",
-    "carry_bg": "#fffbeb", "carry_fg": "#92400e",
-    "good":     "#22c55e",
-    "snack":    "#1f2937", "snack_fg": "#a5b4fc",
-}
 
 # ---------- 화면 크기 (논리 픽셀 — 배율 SCALE 이 곱해짐) ----------
 FONT = "Malgun Gothic"

@@ -1,8 +1,9 @@
 """대화상자 공통 틀 — 모달 창 · 머리 · 위치 · 버튼 · 입력칸 · 칩"""
 import tkinter as tk
 
-from ..config import C, S
+from ..config import S
 from ..winapi import work_area
+from ..theme import C
 from .kit import label
 
 
@@ -73,16 +74,21 @@ def danger_button(app, parent, text, cmd):
     return button(app, parent, text, cmd, C["danger_bg"], C["danger_fg"])
 
 
+def field(bg=None):
+    """입력칸 · 글 상자 색 (정하지 않으면 Windows 기본 흰색이 됨)"""
+    return {"bg": bg or C["field_bg"], "fg": C["field_fg"], "insertbackground": C["field_fg"]}
+
+
 def entry(app, parent, width=None):
     """한 줄 입력칸"""
     kw = {"width": width} if width else {}
     return tk.Entry(parent, font=app.f_item, relief="solid", bd=1, highlightthickness=1,
-                    highlightbackground=C["field_bd"], highlightcolor=C["accent"], **kw)
+                    highlightbackground=C["field_bd"], highlightcolor=C["accent"], **field(), **kw)
 
 
-def mark_invalid(field, bad=True):
+def mark_invalid(ent, bad=True):
     """입력칸 테두리를 빨갛게 (bad=False 면 원래대로)"""
-    field.configure(highlightbackground=C["danger_fg"] if bad else C["field_bd"])
+    ent.configure(highlightbackground=C["danger_fg"] if bad else C["field_bd"])
 
 
 # ---------- 칩 (고르는 작은 버튼) ----------

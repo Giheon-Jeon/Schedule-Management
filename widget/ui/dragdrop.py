@@ -1,9 +1,10 @@
 """끌어서 옮기기 — 그릴 때 등록한 self._dnd_targets(요일 · 목록 칸)의 화면 좌표로 놓을 자리를 계산"""
 import tkinter as tk
 
-from ..config import C, S
+from ..config import S
 from ..dates import from_iso, md
 from ..model import reorder_item, move_list_item
+from ..theme import C
 from .kit import ellipsize, label
 
 

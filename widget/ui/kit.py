@@ -4,7 +4,8 @@ import datetime as dt
 import tkinter as tk
 from tkinter import font as tkfont
 
-from ..config import C, S, FONT, TAG_COLORS
+from ..config import S, FONT
+from ..theme import C
 
 FONTS = {                         # self.f_<이름>
     "tab": dict(size=12, weight="bold"), "nav": dict(size=13, weight="bold"),
@@ -32,11 +33,11 @@ def dday_info(d):
 
 def tag_colors(name):
     """과목 태그 색 — 이름이 같으면 항상 같은 색"""
-    return TAG_COLORS[zlib.crc32(name.encode("utf-8")) % len(TAG_COLORS)]
+    return C["tags"][zlib.crc32(name.encode("utf-8")) % len(C["tags"])]
 
 
 def label(parent, text, font, fg, bg=None, **kw):
-    """글자 한 줄 (배경 기본값은 흰색)"""
+    """글자 한 줄 (배경 기본값은 화면 바탕색)"""
     return tk.Label(parent, text=text, font=font, fg=fg, bg=bg or C["bg"], **kw)
 
 
@@ -96,14 +97,14 @@ class Kit:
         if done:
             cv.create_rectangle(0, 0, sz, sz, fill=C["done"], outline="")
             cv.create_line(sz * 0.24, sz * 0.52, sz * 0.43, sz * 0.71, sz * 0.78, sz * 0.31,
-                           fill="#ffffff", width=max(2, S(1.6)),
+                           fill=C["check"], width=max(2, S(1.6)),
                            capstyle="round", joinstyle="round")
         else:
             w = max(1, S(1.2))
             cv.create_rectangle(w // 2 + 1, w // 2 + 1, sz - w // 2 - 1, sz - w // 2 - 1,
-                                outline="#b3bdca", width=w)
+                                outline=C["box"], width=w)
             cv.bind("<Enter>", lambda e: cv.itemconfig("all", outline=C["accent"]))
-            cv.bind("<Leave>", lambda e: cv.itemconfig("all", outline="#b3bdca"))
+            cv.bind("<Leave>", lambda e: cv.itemconfig("all", outline=C["box"]))
         cv.bind("<Button-1>", lambda e: cmd())
         return cv
 
@@ -115,11 +116,11 @@ class ThinScroll(tk.Canvas):
         super().__init__(parent, width=S(5), bg=C["bg"], highlightthickness=0, bd=0)
         self.target = target
         self.first, self.last = 0.0, 1.0
-        self._color = "#d3d9e2"
+        self._color = C["scroll"]
         self._grab = None
         self.bind("<Configure>", lambda e: self._draw())
-        self.bind("<Enter>", lambda e: self._hover("#aeb8c6"))
-        self.bind("<Leave>", lambda e: self._hover("#d3d9e2"))
+        self.bind("<Enter>", lambda e: self._hover(C["scroll_hi"]))
+        self.bind("<Leave>", lambda e: self._hover(C["scroll"]))
         self.bind("<Button-1>", self._press)
         self.bind("<B1-Motion>", self._move)
 

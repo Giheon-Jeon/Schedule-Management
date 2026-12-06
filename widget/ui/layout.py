@@ -9,7 +9,9 @@
 """
 import tkinter as tk
 
-from ..config import C, S, RIM
+from ..config import S, RIM
+from ..theme import C
+from .. import theme
 from .kit import ThinScroll, label
 
 
@@ -37,6 +39,29 @@ class LayoutMixin:
         self._build_body()
         self._build_snack()
         self._apply_mode()
+
+    def toggle_theme(self):
+        """밝은 화면 ↔ 어두운 화면: 색을 바꾸고 틀부터 다시 만듦 (쓰던 글 · 스크롤 · 배너는 그대로)"""
+        self._dnd_cleanup()
+        self.theme = theme.use("light" if self.theme == "dark" else "dark")
+        self.data["window"]["theme"] = self.theme
+        self._persist(None)
+        typed, pos = self.q_entry.get(), self.canvas.yview()[0]
+        banner = self._banner_msg if self._banner is not None and self._banner.winfo_exists() else None
+        for job in (self._toast_job, self._snack_job):
+            if job:
+                self.root.after_cancel(job)
+        self._toast_job = self._snack_job = self._banner = None
+        self._sb_shown = False
+        self.root.configure(bg=C["frame"])
+        self.rim.destroy()
+        self._build()
+        self.q_entry.insert(0, typed)
+        self._quick_update()
+        if banner:
+            self._show_banner(banner)
+        self.set_tab(self.tab, save=False)
+        self.canvas.yview_moveto(pos)
 
     # ---------- 머리 ----------
     def _build_header(self, outer):
@@ -70,18 +95,18 @@ class LayoutMixin:
         self.lbl_cprog = label(self.ctitle, "", self.f_status, C["muted"])
         self.lbl_cprog.pack(side="left", padx=(S(6), 0), pady=(S(3), 0))
         self.btn_pin = self._txt(row1, "고정", self.toggle_topmost,
-                                 fg=C["accent"] if self.topmost else C["btn"], hi=C["accent_dk"])
+                                 fg=C["link"] if self.topmost else C["btn"], hi=C["link_hi"])
         self.btn_pin.pack(side="right")
 
         self.row2 = row2 = tk.Frame(header, bg=C["bg"])
         row2.pack(fill="x", padx=S(14), pady=(0, S(10)))
         self.nav_week = tk.Frame(row2, bg=C["bg"])
         self._txt(self.nav_week, "‹", lambda: self.shift_week(-1), font=self.f_nav,
-                  fg=C["sub"], hi=C["accent"]).pack(side="left")
+                  fg=C["sub"], hi=C["link"]).pack(side="left")
         self.lbl_week = label(self.nav_week, "", self.f_sub, C["sub"])
         self.lbl_week.pack(side="left", padx=S(6))
         self._txt(self.nav_week, "›", lambda: self.shift_week(1), font=self.f_nav,
-                  fg=C["sub"], hi=C["accent"]).pack(side="left")
+                  fg=C["sub"], hi=C["link"]).pack(side="left")
         self.lbl_prog = label(self.nav_week, "", self.f_status, C["muted"])
         self.lbl_prog.pack(side="left", padx=(S(8), 0))
         self._solid(self.nav_week, "오늘", self.goto_today).pack(side="right")
@@ -109,10 +134,10 @@ class LayoutMixin:
         fin.pack(fill="x", padx=S(14), pady=S(8))
         label(fin, "메모", self.f_act, C["muted"]).pack(side="left")
         self._txt(fin, "가져오기", self.open_import, font=self.f_act_b,
-                  fg=C["accent"], hi=C["accent_dk"]).pack(side="left", padx=(S(6), 0))
+                  fg=C["link"], hi=C["link_hi"]).pack(side="left", padx=(S(6), 0))
         label(fin, "·", self.f_act, C["muted"]).pack(side="left", padx=S(4))
         self._txt(fin, "보내기", self.open_export, font=self.f_act_b,
-                  fg=C["accent"], hi=C["accent_dk"]).pack(side="left")
+                  fg=C["link"], hi=C["link_hi"]).pack(side="left")
         self._txt(fin, "새로고침", lambda: self.check_update(manual=True),
                   font=self.f_act, fg=C["sub"], hi=C["title"]).pack(side="right")
         self.lbl_status = label(fin, "", self.f_status, C["muted"], anchor="center")

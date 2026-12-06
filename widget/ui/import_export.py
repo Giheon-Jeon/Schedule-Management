@@ -2,9 +2,10 @@
 import datetime as dt
 import tkinter as tk
 
-from ..config import C, S, WEEKDAYS_KR
+from ..config import S, WEEKDAYS_KR
 from ..dates import monday_of
 from ..notes import plan_import, export_note, looks_like_note
+from ..theme import C
 from . import modal
 from .kit import dday_info, label
 
@@ -41,16 +42,16 @@ class ImportDialog:
         self.text = tk.Text(inner, height=6, font=app.f_item, wrap="word",
                             relief="solid", bd=1, highlightthickness=1,
                             highlightbackground=C["field_bd"],
-                            highlightcolor=C["accent"], padx=S(6), pady=S(5))
+                            highlightcolor=C["accent"], padx=S(6), pady=S(5), **modal.field())
         self.text.pack(fill="x", pady=(S(5), S(8)))
         self.text.bind("<KeyRelease>", lambda e: self._refresh())
         self.text.bind("<<Paste>>", lambda e: self.top.after(20, self._refresh))
 
         modal.caption(app, inner, "인식된 내용").pack(anchor="w")
         self.preview = tk.Text(inner, height=10, font=app.f_act, wrap="word",
-                               relief="flat", bd=0, bg=C["today_bg"],
-                               state="disabled", padx=S(8), pady=S(6))
-        self.preview.tag_configure("h", font=app.f_act_b, foreground=C["accent_dk"])
+                               relief="flat", bd=0, state="disabled", padx=S(8), pady=S(6),
+                               **modal.field(C["today_bg"]))
+        self.preview.tag_configure("h", font=app.f_act_b, foreground=C["link_hi"])
         self.preview.tag_configure("m", foreground=C["muted"])
         self.preview.pack(fill="x", pady=(S(4), S(6)))
 
@@ -135,14 +136,14 @@ class ExportDialog:
         app.copy_to_clipboard(self.content)
 
         inner = modal.body(wrap, 14, 12)
-        label(inner, "클립보드에 복사했습니다.", app.f_act_b, C["accent_dk"]).pack(anchor="w")
+        label(inner, "클립보드에 복사했습니다.", app.f_act_b, C["link_hi"]).pack(anchor="w")
         label(inner, "Sticky Notes 메모에서 Ctrl+A → Ctrl+V 하면 바뀐 내용이 반영됩니다.\n"
                      "완료한 항목은 '✓' 로 표시되고, 다시 가져와도 완료로 인식됩니다.",
               app.f_status, C["sub"], justify="left", wraplength=S(310)).pack(
             anchor="w", pady=(S(2), S(8)))
 
         box = tk.Text(inner, height=16, font=app.f_act, wrap="word", relief="flat", bd=0,
-                      bg=C["today_bg"], padx=S(8), pady=S(6))
+                      padx=S(8), pady=S(6), **modal.field(C["today_bg"]))
         box.insert("1.0", self.content)
         box.configure(state="disabled")
         box.pack(fill="x", pady=(0, S(10)))

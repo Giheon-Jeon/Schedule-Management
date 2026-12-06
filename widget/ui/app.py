@@ -8,11 +8,13 @@
 import datetime as dt
 
 from .. import config as cfg
-from ..config import C, S, W_WIDTH, W_HEIGHT
+from ..config import S, W_WIDTH, W_HEIGHT
 from ..dates import monday_of
 from ..history import History
 from ..storage import load_data, save_data, backup_daily, log_error
 from ..updater import code_signature
+from ..theme import C
+from .. import theme
 from .kit import Kit
 from .layout import LayoutMixin
 from .views import ViewMixin
@@ -37,6 +39,7 @@ class ScheduleWidget(Kit, LayoutMixin, ViewMixin, ActionsMixin, DragDropMixin, W
         self.compact = win.get("mode") == "compact" or bool(win.pop("collapsed", False))
         self.topmost = bool(win.get("topmost", False))
         self.tab = win.get("tab") if win.get("tab") in ("week", "all") else "week"
+        self.theme = theme.use(win.get("theme"))
         self.history = History(self.data)
         try:
             backup_daily()

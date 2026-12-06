@@ -3,13 +3,13 @@
 import datetime as dt
 import tkinter as tk
 
-from ..config import C
 from ..dates import iso, md, weekdays_text
 from ..model import (add_entry, edit_entry, remove_item, move_item, carry_over,
                      new_list as create_list, new_list_item, list_item_to_day, apply_category_edits)
 from ..recurring import end_recurring
 from ..notes import plan_import, merge_import
 from ..winapi import autostart_state
+from ..theme import C
 from .dialogs import ItemDialog, TextDialog
 from .import_export import ImportDialog, ExportDialog
 from .categories import CategoryDialog
@@ -197,7 +197,7 @@ class ActionsMixin:
     def _popup(self, e, entries):
         """entries: (글자, 함수[, 켜짐[, 단축키]]) · {"label", "check", "cmd"} · None(구분선)"""
         m = tk.Menu(self.root, tearoff=0, font=self.f_act, bg=C["bg"], fg=C["text"],
-                    activebackground=C["accent"], activeforeground="#ffffff")
+                    activebackground=C["accent"], activeforeground="#ffffff", selectcolor=C["text"])
         m._vars = []
         for ent in entries:
             if ent is None:
@@ -208,8 +208,10 @@ class ActionsMixin:
                 m.add_checkbutton(label=ent["label"], command=ent["cmd"], variable=var)
             else:
                 label, cmd, on, key = (*ent, True, "")[:4]
-                m.add_command(label=label, command=cmd, state="normal" if on else "disabled",
-                              accelerator=key)
+                # state="disabled" 는 Windows 가 흰 그림자를 덧그려 번져 보임 → 흐린 글자로 대신함
+                off = {} if on else {"foreground": C["muted"], "activeforeground": C["muted"],
+                                     "activebackground": C["bg"]}
+                m.add_command(label=label, command=cmd if on else "", accelerator=key, **off)
         try:
             m.tk_popup(e.x_root, e.y_root)
         finally:
@@ -251,13 +253,14 @@ class ActionsMixin:
         ])
 
     def _bg_menu(self, e):
-        """빈 곳 우클릭: 되돌리기 / 다시 실행 / 카테고리 관리 / 자동 실행"""
+        """빈 곳 우클릭: 되돌리기 / 다시 실행 / 카테고리 관리 / 어두운 화면 / 자동 실행"""
         u, r = self.history.peek()
         self._popup(e, [
             ("되돌리기" + (f" · {u}" if u else ""), self.undo, bool(u), "Ctrl+Z"),
             ("다시 실행" + (f" · {r}" if r else ""), self.redo, bool(r), "Ctrl+Y"),
             None,
             ("카테고리 관리…", lambda: CategoryDialog(self)),
+            {"label": "어두운 화면", "check": self.theme == "dark", "cmd": self.toggle_theme},
             {"label": "Windows 시작 시 자동 실행", "check": autostart_state() == "on",
              "cmd": lambda: self.set_autostart(autostart_state() != "on")},
         ])
