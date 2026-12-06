@@ -2,12 +2,13 @@
 import datetime as dt
 import tkinter as tk
 
-from ..config import C, S, WEEKDAYS_KR
+from ..config import S, WEEKDAYS_KR
 from ..dates import monday_of, iso, from_iso, md
 from ..model import (week_progress, list_progress, carry_over_candidates, upcoming,
                      category_color)
 from ..recurring import materialize_recurring
 from ..notes import split_tags
+from ..theme import C
 from .kit import dday_info, tag_colors, hline, ellipsize, label, spacer
 from .dialogs import ItemDialog
 
@@ -165,7 +166,7 @@ class ViewMixin:
         label(inner, f"지난 날 못 끝낸 일 {len(cands)}개", self.f_date, C["carry_fg"], bg).pack(
             side="left")
         self._txt(inner, "오늘로 옮기기", self.carry_to_today, font=self.f_act_b,
-                  fg=C["accent"], hi=C["accent_dk"], bg=bg).pack(side="right")
+                  fg=C["link"], hi=C["link_hi"], bg=bg).pack(side="right")
         hline(self.body)
 
     def _render_day(self, day, idx, is_today, plain=False):
@@ -198,9 +199,9 @@ class ViewMixin:
             label(head, day.strftime("%m/%d"), self.f_date, C["sub"] if items else C["muted"],
                   bg).pack(side="left", padx=(S(8), 0))
             if is_today:
-                label(head, "오늘", self.f_status, C["accent"], bg).pack(side="left", padx=(S(6), 0))
+                label(head, "오늘", self.f_status, C["link"], bg).pack(side="left", padx=(S(6), 0))
         self._txt(head, "＋", lambda d=day: ItemDialog(self, d, None), font=self.f_add,
-                  fg=C["muted"], hi=C["accent"], bg=bg).pack(side="right")
+                  fg=C["muted"], hi=C["link"], bg=bg).pack(side="right")
 
         target = {"kind": "day", "key": iso(day), "block": block, "rows": [], "count": 0}
         self._dnd_targets.append(target)
@@ -248,7 +249,7 @@ class ViewMixin:
         def toggle():
             self.toggle_fold(L)
         self._txt(head, "▸" if folded else "▾", toggle, font=self.f_date,
-                  fg=C["muted"], hi=C["accent"]).pack(side="left")
+                  fg=C["muted"], hi=C["link"]).pack(side="left")
         tk.Frame(head, bg=L.get("color", C["accent"]), width=S(8), height=S(8)).pack(
             side="left", padx=(S(6), 0))
         name = label(head, L["name"], self.f_list, C["title"], bg, cursor="hand2")
@@ -257,9 +258,9 @@ class ViewMixin:
         label(head, f"{done_n}/{len(items)}", self.f_status, C["muted"], bg).pack(
             side="left", padx=(S(7), 0))
         self._txt(head, "＋", lambda L=L: self.add_list_item(L), font=self.f_add,
-                  fg=C["muted"], hi=C["accent"]).pack(side="right")
+                  fg=C["muted"], hi=C["link"]).pack(side="right")
         self._txt(head, "편집", lambda L=L: self.edit_list(L), font=self.f_status,
-                  fg=C["muted"], hi=C["accent"]).pack(side="right", padx=(0, S(10)))
+                  fg=C["muted"], hi=C["link"]).pack(side="right", padx=(0, S(10)))
 
         target = {"kind": "list", "key": L, "block": block, "rows": [],
                   "count": len(items) if folded else 0}

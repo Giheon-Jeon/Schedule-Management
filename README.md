@@ -13,9 +13,9 @@ Sticky Notes에 쓰던 메모를 붙여넣으면 주간 일정 · D-day · 할 �
 
 **[🚀 설치](#-설치)** · [✨ 기능](#-주요-기능) · [📖 사용법](#-사용법) · [📝 메모 규칙](#-메모-작성-규칙) · [❓ 문제 해결](#-문제-해결) · [🔧 개발](#-개발)
 
-| 주간 | 전체 목록 | 작게 보기 | 메모 가져오기 |
+| 주간 | 전체 목록 | 작게 보기 · 어두운 화면 | 메모 가져오기 |
 |:-:|:-:|:-:|:-:|
-| <img src="docs/screenshot-week.png" width="180" alt="주간 탭"> | <img src="docs/screenshot-lists.png" width="180" alt="전체 탭"> | <img src="docs/screenshot-compact.png" width="180" alt="작게 보기"> | <img src="docs/screenshot-import.png" width="180" alt="메모 가져오기 창"> |
+| <img src="docs/screenshot-week.png" width="180" alt="주간 탭"> | <img src="docs/screenshot-lists.png" width="180" alt="전체 탭"> | <img src="docs/screenshot-compact.png" width="180" alt="어두운 화면으로 작게 보기"> | <img src="docs/screenshot-import.png" width="180" alt="메모 가져오기 창"> |
 
 <sub>화면은 모두 예시 데이터입니다</sub>
 
@@ -73,6 +73,7 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 - **D-day** — 마감에 `D-3` 배지, 위쪽 **다가오는 일정**에 모아 보기
 - **진행률** — `3/12 완료` + 진행 막대 (다 끝내면 초록색)
 - **작게 보기 · 크기 조절** — `—` 를 누르면 오늘 할 일 + 다가오는 마감 3개만, 가장자리를 끌면 크기 조절
+- **어두운 화면** — 빈 곳 우클릭 → `어두운 화면` (고른 화면은 기억됨)
 - **전체 목록** — 기말고사 준비 · 방학 계획처럼 날짜 없는 할 일
 
 #### ✏️ 빠르게 정리
@@ -113,7 +114,7 @@ git clone https://github.com/Giheon-Jeon/Schedule-Management.git
 | 항목 **끌기** | 다른 요일 · 다른 목록으로 옮기기 · 순서 바꾸기 (보라색 선이 놓일 자리) |
 | 항목 **우클릭** | 오늘로 · 내일로 · 다음 주로 · 중요 · D-day · 삭제 |
 | 반복 항목 **우클릭** | `이번만 삭제` · `반복 끝내기` (이번이 마지막) |
-| 빈 곳 **우클릭** | 되돌리기 · 카테고리 관리 · Windows 시작 시 자동 실행 |
+| 빈 곳 **우클릭** | 되돌리기 · 카테고리 관리 · 어두운 화면 · Windows 시작 시 자동 실행 |
 | 아래 입력줄 + <kbd>Enter</kbd> | 일정 추가 ([빠른 추가 쓰는 법](#-빠른-추가-쓰는-법)) |
 | 날짜 오른쪽 `＋` | 그 날짜에 일정 추가 |
 | `전체` 탭 → `＋ 새 목록` / 목록의 `＋` | 날짜 없는 할 일 추가 |
@@ -349,7 +350,8 @@ pip install ruff; ruff check .          # 코드 검사 (형식 · 실수 · 보
 Schedule-Management/
 ├─ schedule_widget.pyw     실행 파일 (widget 패키지를 불러와 시작)
 ├─ widget/                 위젯 코드
-│  ├─ config.py            경로 · 화면 상수 · 색
+│  ├─ config.py            경로 · 화면 상수 · 카테고리 색
+│  ├─ theme.py             화면 색 (밝은 화면 · 어두운 화면)
 │  ├─ dates.py             날짜 도우미 (주 시작 · 12/5 해석 · 11/29 (일) 표시)
 │  ├─ schema.py            데이터 모양 (기본값 · 형식 검사 · 새 항목)
 │  ├─ model.py             일정 조작 (추가 · 편집 · 삭제 · 옮기기 · 이월 · 목록 · 카테고리)

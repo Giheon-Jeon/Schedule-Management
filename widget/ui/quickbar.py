@@ -2,10 +2,11 @@
 import datetime as dt
 import tkinter as tk
 
-from ..config import C, S
+from ..config import S
 from ..dates import md, weekdays_text
 from ..model import ensure_categories, category_color
 from ..quickadd import parse_quick, EXAMPLES
+from ..theme import C
 from .kit import dday_info, label
 
 PLACEHOLDER = "할 일 추가  ·  Enter"
@@ -23,7 +24,7 @@ class QuickBarMixin:
         self.q_plus = tk.Label(row, text="＋", font=self.f_add, bg=C["bg"], fg=C["muted"])
         self.q_plus.pack(side="left")
         self.q_entry = tk.Entry(row, font=self.f_item, relief="flat", bd=0, bg=C["bg"],
-                                fg=C["text"], insertbackground=C["accent"],
+                                fg=C["text"], insertbackground=C["link"],
                                 highlightthickness=0)
         self.q_entry.pack(side="left", fill="x", expand=True, padx=(S(8), 0), ipady=S(2))
         self.q_hint = tk.Label(row, text=PLACEHOLDER, font=self.f_item, bg=C["bg"],
@@ -55,7 +56,7 @@ class QuickBarMixin:
             self.q_hint.place_forget()
         else:
             self.q_hint.place(in_=self.q_entry, x=0, y=0, relwidth=1, relheight=1)
-        self.q_plus.configure(fg=C["accent"] if focused or text else C["muted"])
+        self.q_plus.configure(fg=C["link"] if focused or text else C["muted"])
         if not focused and not text:
             self._quick_preview(None)
         elif not text.strip():
@@ -94,7 +95,7 @@ class QuickBarMixin:
 
         def dot():
             lab("  ·  ", C["muted"])
-        lab(md(p["date"]), C["accent_dk"], self.f_act_b)
+        lab(md(p["date"]), C["link_hi"], self.f_act_b)
         if p["due"]:
             dot()
             txt, _, (_, fg) = dday_info(p["date"])

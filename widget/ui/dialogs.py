@@ -1,10 +1,11 @@
 """일정 편집 (카테고리 · D-day · 매주 반복) / 목록 · 목록 항목 편집"""
 import tkinter as tk
 
-from ..config import C, S, WEEKDAYS_KR
+from ..config import S, WEEKDAYS_KR
 from ..dates import iso, from_iso, md, parse_md
 from ..model import category_fallback
 from ..recurring import find_rule
+from ..theme import C
 from . import modal
 from .kit import spacer
 from .categories import CategoryDialog
@@ -107,8 +108,8 @@ class ItemDialog:
         head = tk.Frame(inner, bg=C["bg"])
         head.pack(fill="x")
         modal.caption(app, head, "카테고리").pack(side="left")
-        app._txt(head, "편집", self._edit_cats, font=app.f_act, fg=C["accent"],
-                 hi=C["accent_dk"]).pack(side="right")
+        app._txt(head, "편집", self._edit_cats, font=app.f_act, fg=C["link"],
+                 hi=C["link_hi"]).pack(side="right")
         self.cat_frame = tk.Frame(inner, bg=C["bg"])
         self.cat_frame.pack(fill="x", pady=(S(6), S(12)))
         self.cat = item.get("category") if item else app.data["categories"][0]["name"]

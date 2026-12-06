@@ -1,8 +1,9 @@
 """카테고리 관리 — 추가 · 이름 · 색 · 삭제 · 합치기"""
 import tkinter as tk
 
-from ..config import C, S, IMPORT_PALETTE
+from ..config import S, IMPORT_PALETTE
 from ..model import category_usage, category_fallback
+from ..theme import C
 from . import modal
 from .kit import label
 
@@ -24,8 +25,8 @@ class CategoryDialog:
 
         tools = tk.Frame(inner, bg=C["bg"])
         tools.pack(fill="x", pady=(S(4), 0))
-        app._txt(tools, "＋ 새 카테고리", self._new, font=app.f_act_b, fg=C["accent"],
-                 hi=C["accent_dk"]).pack(side="left")
+        app._txt(tools, "＋ 새 카테고리", self._new, font=app.f_act_b, fg=C["link"],
+                 hi=C["link_hi"]).pack(side="left")
         self.btn_clean = app._txt(tools, "", self._clean, font=app.f_act, fg=C["sub"])
         self.msg = modal.hint(app, inner, "", wraplength=S(288), justify="left", anchor="w")
         self.msg.pack(fill="x", pady=(S(10), S(14)))
@@ -56,7 +57,7 @@ class CategoryDialog:
         e = tk.Entry(line, font=app.f_item, relief="flat", bd=0, width=1,
                      highlightthickness=1, highlightbackground=C["field_bd"],
                      highlightcolor=C["accent"], disabledbackground=C["sep"],
-                     disabledforeground=C["muted"])
+                     disabledforeground=C["muted"], **modal.field())
         e.pack(side="left", fill="x", expand=True, padx=(S(8), S(4)), ipady=S(4))
         e.insert(0, name)
         e.bind("<KeyRelease>", lambda ev: self._refresh(refit=False))
@@ -76,7 +77,7 @@ class CategoryDialog:
             r["swatch"].configure(bg=r["color"])
             r["delbtn"].configure(text="삭제")
             if r["orig"] is None:
-                r["info"].configure(text="새로", fg=C["accent"])
+                r["info"].configure(text="새로", fg=C["link"])
             else:
                 n = self.use.get(r["orig"])
                 r["info"].configure(text=f"{n}개" if n else ("반복" if n == 0 else "안 씀"),

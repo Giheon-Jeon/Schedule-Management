@@ -3,12 +3,13 @@ import datetime as dt
 
 from .. import config as cfg
 from .. import winapi
-from ..config import (C, S, W_MIN, W_MAX, H_MIN, COMPACT_MAX, RIM,
+from ..config import (S, W_MIN, W_MAX, H_MIN, COMPACT_MAX, RIM,
                       HOTKEY_LABEL, HOTKEY_MODS, HOTKEY_VK)
 from ..dates import monday_of
 from ..model import rolled_week
 from ..storage import log_error
 from ..winapi import work_area
+from ..theme import C
 
 
 class WindowMixin:
@@ -35,7 +36,7 @@ class WindowMixin:
     def toggle_topmost(self):
         self.topmost = not self.topmost
         self.root.attributes("-topmost", self.topmost)
-        self.btn_pin.configure(fg=C["accent"] if self.topmost else C["btn"])
+        self.btn_pin.configure(fg=C["link"] if self.topmost else C["btn"])
         self.data["window"]["topmost"] = self.topmost
         self._persist()
 

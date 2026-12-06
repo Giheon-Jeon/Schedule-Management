@@ -1,7 +1,8 @@
 """알림 — 짧은 글은 푸터에, '되돌리기' 같은 버튼이 있으면 본문 아래 알림줄, 중요한 건 위쪽 배너"""
 import tkinter as tk
 
-from ..config import C, S
+from ..config import S
+from ..theme import C
 from .kit import ellipsize, label
 
 
@@ -69,4 +70,4 @@ class FeedbackMixin:
         label(b, msg, self.f_status, C["danger_fg"], C["danger_bg"],
               justify="left", anchor="w", wraplength=self.W - S(60)).pack(
             side="left", fill="x", padx=(S(13), 0), pady=S(7))
-        self._banner = b
+        self._banner, self._banner_msg = b, msg
