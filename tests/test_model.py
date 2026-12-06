@@ -61,6 +61,26 @@ class EntryTest(unittest.TestCase):
         it = self.d["items"][iso(TODAY)][0]
         self.assertEqual((it["text"], it["category"], it["important"]), ("단어장", "A", True))
         self.assertEqual(model.category_color(self.d, "A"), a["color"])
+        self.assertEqual(len(a["items"]), 1)                         # 복사라 목록에도 남음
+
+    def test_send_list_item_moves_and_keeps_deadline_only_on_due_day(self):
+        L = model.new_list(self.d, "시험 준비")
+        due = TODAY + dt.timedelta(days=3)
+        on_due = model.new_list_item("기출 풀기", important=True, due_date=iso(due))
+        early = model.new_list_item("요약 노트", due_date=iso(due))
+        plain = dict(model.new_list_item("단어장"), done=True)
+        L["items"] += [on_due, early, plain]
+        self.assertIsNone(model.send_list_item(self.d, L, on_due, due))
+        self.assertEqual(model.send_list_item(self.d, L, early, TODAY), due)     # 빠진 마감일을 알려 줌
+        self.assertIsNone(model.send_list_item(self.d, L, plain, TODAY))
+        self.assertEqual(L["items"], [])                                         # 목록에서는 빠짐
+        a = self.d["items"][iso(due)][0]
+        self.assertEqual((a["text"], a["category"], a["important"], a["due"], a["deadline"]),
+                         ("기출 풀기", "시험 준비", True, True, True))
+        b, c = self.d["items"][iso(TODAY)]
+        self.assertEqual((b["due"], c["done"]), (False, True))
+        self.assertEqual(model.category_color(self.d, "시험 준비"), L["color"])
+        notes.export_note(self.d, WS)                                            # 메모로 내보내기도 됨
 
 
 class OperationsTest(unittest.TestCase):

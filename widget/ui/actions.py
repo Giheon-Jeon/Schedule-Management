@@ -3,9 +3,10 @@
 import datetime as dt
 import tkinter as tk
 
-from ..dates import iso, md, weekdays_text
+from ..dates import iso, md, weekdays_text, monday_of, from_iso, parse_md
 from ..model import (add_entry, edit_entry, remove_item, move_item, carry_over,
-                     new_list as create_list, new_list_item, list_item_to_day, apply_category_edits)
+                     new_list as create_list, new_list_item, list_item_to_day, send_list_item,
+                     apply_category_edits)
 from ..recurring import end_recurring
 from ..notes import plan_import, merge_import
 from ..winapi import autostart_state
@@ -116,6 +117,23 @@ class ActionsMixin:
         list_item_to_day(self.data, L, it, dt.date.today())
         self._commit("오늘 할 일로 추가", "오늘 할 일로 추가함")
 
+    def send_list_item(self, L, it, day):
+        """목록 항목을 그날 일정으로 옮김 (목록에서는 빠짐)"""
+        dropped = send_list_item(self.data, L, it, day)
+        self._commit("주간으로 옮기기", f"{md(day)}로 옮김" + (f" · 마감 {dropped.month}/{dropped.day} 빠짐"
+                                                       if dropped else ""))
+
+    def send_list_item_ask(self, L, it):
+        def save(text, _imp, _due):
+            day = parse_md(text)
+            if day is None:
+                self._toast("날짜를 알아보지 못했어요 (예: 12/15)", ms=4000)
+                return
+            self.send_list_item(L, it, day)
+        due = from_iso(it.get("due_date"))
+        TextDialog(self, f"주간으로 옮기기 · {it.get('text', '')}", f"{due.month}/{due.day}" if due else "",
+                   save, field_label="날짜 (예: 12/15)")
+
     # ---------- 카테고리 · 메모 가져오기/보내기 ----------
     def edit_categories(self, rows):
         """반환: {원래 이름: 새 이름}"""
@@ -194,9 +212,10 @@ class ActionsMixin:
                 pass
 
     # ---------- 우클릭 메뉴 ----------
-    def _popup(self, e, entries):
-        """entries: (글자, 함수[, 켜짐[, 단축키]]) · {"label", "check", "cmd"} · None(구분선)"""
-        m = tk.Menu(self.root, tearoff=0, font=self.f_act, bg=C["bg"], fg=C["text"],
+    def _menu(self, entries, parent=None):
+        """entries: (글자, 함수[, 켜짐[, 단축키]]) · (글자, [하위 entries]) · {"label", "check", "cmd"}
+        · None(구분선). 반환: 띄우기 전의 메뉴"""
+        m = tk.Menu(parent or self.root, tearoff=0, font=self.f_act, bg=C["bg"], fg=C["text"],
                     activebackground=C["accent"], activeforeground="#ffffff", selectcolor=C["text"])
         m._vars = []
         for ent in entries:
@@ -206,12 +225,18 @@ class ActionsMixin:
                 var = tk.BooleanVar(m, value=ent["check"])
                 m._vars.append(var)
                 m.add_checkbutton(label=ent["label"], command=ent["cmd"], variable=var)
+            elif isinstance(ent[1], list):                  # 하위 메뉴
+                m.add_cascade(label=ent[0], menu=self._menu(ent[1], m))
             else:
                 label, cmd, on, key = (*ent, True, "")[:4]
                 # state="disabled" 는 Windows 가 흰 그림자를 덧그려 번져 보임 → 흐린 글자로 대신함
                 off = {} if on else {"foreground": C["muted"], "activeforeground": C["muted"],
                                      "activebackground": C["bg"]}
                 m.add_command(label=label, command=cmd if on else "", accelerator=key, **off)
+        return m
+
+    def _popup(self, e, entries):
+        m = self._menu(entries)
         try:
             m.tk_popup(e.x_root, e.y_root)
         finally:
@@ -241,16 +266,41 @@ class ActionsMixin:
             ents.append(("삭제", lambda: self.delete_item(day, it)))
         self._popup(e, ents)
 
-    def _list_item_menu(self, e, L, it):
-        self._popup(e, [
-            ("오늘 할 일로 추가", lambda: self.list_item_to_today(L, it)),
+    def _send_choices(self, L, it):
+        """'주간으로 옮기기' 하위 메뉴 — 오늘 · 내일 · 이번 주 남은 날 / 다음 주 / 다른 날짜"""
+        today = dt.date.today()
+        due = from_iso(it.get("due_date"))
+        names = {today: "오늘", today + dt.timedelta(days=1): "내일"}
+
+        def entry(d):
+            tag = "  · 마감일" if d == due else ""
+            return (f"{names[d]}  {md(d)}{tag}" if d in names else md(d) + tag,
+                    lambda: self.send_list_item(L, it, d))
+        next_mon = monday_of(today) + dt.timedelta(days=7)
+        days = [today + dt.timedelta(days=i) for i in range((next_mon - today).days + 7)]   # ~ 다음 주 일요일
+        ents = []
+        for d in days:
+            if d == next_mon:
+                ents.append(None)                   # 이번 주 | 다음 주
+            ents.append(entry(d))
+        if due and due not in days:
+            ents += [None, entry(due)]
+        return ents + [None, ("다른 날짜…", lambda: self.send_list_item_ask(L, it))]
+
+    def _list_item_entries(self, L, it):
+        return [
+            ("주간으로 옮기기", self._send_choices(L, it)),
+            ("오늘 할 일로 추가 (목록에도 남김)", lambda: self.list_item_to_today(L, it)),
             None,
             ("중요 해제" if it.get("important") else "중요 표시",
              lambda: self.toggle_important(it)),
             None,
             ("편집…", lambda: self.edit_list_item(L, it)),
             ("삭제", lambda: self.delete_list_item(L, it)),
-        ])
+        ]
+
+    def _list_item_menu(self, e, L, it):
+        self._popup(e, self._list_item_entries(L, it))
 
     def _bg_menu(self, e):
         """빈 곳 우클릭: 되돌리기 / 다시 실행 / 카테고리 관리 / 어두운 화면 / 자동 실행"""

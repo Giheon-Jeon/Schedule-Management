@@ -146,6 +146,18 @@ def list_item_to_day(data, L, it, day):
         new_item(it.get("text", ""), L["name"], important=it.get("important", False)))
 
 
+def send_list_item(data, L, it, day):
+    """목록 항목을 그날 일정으로 옮김 (목록에서는 빠지고, 목록 이름이 카테고리가 됨).
+    마감일이 그날이면 D-day 마감으로 남음. 다른 날로 옮겨 마감일이 빠지면 그 날짜를 반환"""
+    due = from_iso(it.get("due_date"))
+    L["items"] = [x for x in L["items"] if x is not it]
+    ensure_categories(data, [L["name"]], color=L.get("color"))
+    data["items"].setdefault(iso(day), []).append(
+        new_item(it.get("text", ""), L["name"], important=it.get("important", False),
+                 done=it.get("done", False), due=due == day, deadline=due == day))
+    return due if due and due != day else None
+
+
 def move_list_item(src, item, dst, index):
     """전체 목록 항목을 dst 목록의 index 위치로"""
     if src is dst:
