@@ -77,7 +77,8 @@ class WidgetSmokeTest(TempDataCase):
         self.assertEqual(app.week_start, WS + dt.timedelta(days=7))
         app._roll_day(TODAY)
 
-        it = app.data["items"][iso(TODAY)][0]
+        app.add_item(TODAY, "보통 일정", "공부")                 # 예시 메모 항목은 요일에 따라 이미 D-day 임
+        it = app.data["items"][iso(TODAY)][-1]
         app.toggle_important(it)
         app.toggle_due(it)
         self.assertTrue(it["important"] and it["due"])
