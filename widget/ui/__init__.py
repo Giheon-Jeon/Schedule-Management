@@ -10,6 +10,7 @@
   feedback.py       알림 (푸터 글자 · 알림줄 · 배너)
   background.py     업데이트 · 자동 실행 · 클립보드 메모 알아보기
   quickbar.py       빠른 추가 입력줄 · 해석 미리보기
+  search.py         찾기 (Ctrl+F · 결과 · 결과로 가서 강조)
   modal.py          대화상자 공통 틀 (머리 · 버튼 · 입력칸 · 칩 · 켜고 끄기)
   dialogs.py        일정 / 목록 항목 편집
   import_export.py  메모 가져오기 · 보내기

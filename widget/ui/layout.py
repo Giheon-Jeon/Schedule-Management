@@ -1,7 +1,7 @@
 """화면 뼈대 (위에서 아래로)
 
-  머리    탭(주간 · 전체) / 작게 보기 제목 · 고정 · — · ✕
-          주 이동 · 진행률 / 목록 요약 · ＋ 새 목록
+  머리    탭(주간 · 전체) / 작게 보기 제목 · 찾기 · 고정 · — · ✕
+          주 이동 · 진행률 / 목록 요약 · ＋ 새 목록 / 찾기 입력줄(search.py)
   진행 막대
   본문    스크롤되는 캔버스 (views.py 가 매번 다시 그림) + 알림줄(feedback.py)
   입력줄  빠른 추가 (quickbar.py)
@@ -46,12 +46,12 @@ class LayoutMixin:
         self.theme = theme.use("light" if self.theme == "dark" else "dark")
         self.data["window"]["theme"] = self.theme
         self._persist(None)
-        typed, pos = self.q_entry.get(), self.canvas.yview()[0]
+        typed, pos, query = self.q_entry.get(), self.canvas.yview()[0], self._search
         banner = self._banner_msg if self._banner is not None and self._banner.winfo_exists() else None
-        for job in (self._toast_job, self._snack_job):
+        for job in (self._toast_job, self._snack_job, self._search_job, self._flash_job):
             if job:
                 self.root.after_cancel(job)
-        self._toast_job = self._snack_job = self._banner = None
+        self._toast_job = self._snack_job = self._search_job = self._banner = None
         self._sb_shown = False
         self.root.configure(bg=C["frame"])
         self.rim.destroy()
@@ -61,6 +61,8 @@ class LayoutMixin:
         if banner:
             self._show_banner(banner)
         self.set_tab(self.tab, save=False)
+        if query is not None:
+            self.open_search(query)
         self.canvas.yview_moveto(pos)
 
     # ---------- 머리 ----------
@@ -97,6 +99,7 @@ class LayoutMixin:
         self.btn_pin = self._txt(row1, "고정", self.toggle_topmost,
                                  fg=C["link"] if self.topmost else C["btn"], hi=C["link_hi"])
         self.btn_pin.pack(side="right")
+        self.btn_find = self._txt(row1, "찾기", self.open_search)      # 작게 보기에서는 숨김 (Ctrl+F 는 됨)
 
         self.row2 = row2 = tk.Frame(header, bg=C["bg"])
         row2.pack(fill="x", padx=S(14), pady=(0, S(10)))
@@ -115,6 +118,7 @@ class LayoutMixin:
         self.lbl_summary = label(self.nav_all, "", self.f_sub, C["sub"])
         self.lbl_summary.pack(side="left", pady=S(3))
         self._solid(self.nav_all, "＋ 새 목록", self.new_list).pack(side="right")
+        self._build_search(row2)
 
         # 머리의 빈 곳을 끌면 창 이동
         for w in (header, row1, row2, self.nav_week, self.nav_all,

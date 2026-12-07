@@ -54,9 +54,11 @@ class ViewMixin:
             ch.destroy()
         self._today_block = None
         self._dnd_targets = []
-        self._show_quickbar(self.compact or self.tab == "week")
+        self._show_quickbar((self.compact or self.tab == "week") and self._search is None)
         if self.compact:
             self._render_compact()
+        elif self._search is not None:
+            self._render_search()
         elif self.tab == "week":
             self._fill_recurring()
             self.lbl_week.configure(text=self._week_range_text())

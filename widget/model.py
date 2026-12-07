@@ -158,6 +158,32 @@ def send_list_item(data, L, it, day):
     return due if due and due != day else None
 
 
+def search(data, query, today):
+    """일정 · 목록 항목 찾기 — 띄어 쓴 낱말이 모두 (내용 · 카테고리 · 그룹 라벨 · 목록 이름에) 들어 있으면.
+    반환: (앞으로 [(날짜, 항목)] 가까운 순, 지난 [(날짜, 항목)] 최근 순, 목록 [(목록, 항목)])
+    반복 일정은 같은 규칙에서 하나만 (오늘 이후 가장 가까운 날, 없으면 가장 최근)"""
+    terms = query.casefold().split()
+    if not terms:
+        return [], [], []
+
+    def hit(*fields):
+        s = " ".join(f for f in fields if isinstance(f, str)).casefold()
+        return all(t in s for t in terms)
+    dated = sorted(((d, it) for k, lst in data["items"].items() for d in [from_iso(k)] if d
+                    for it in lst if hit(it.get("text"), it.get("category"), it.get("label"))),
+                   key=lambda x: x[0])
+    best = {}
+    for d, it in dated:
+        r = it.get("rid")
+        if r and (r not in best or best[r][0] < today):
+            best[r] = (d, it)
+    dated = [(d, it) for d, it in dated if not it.get("rid") or best[it["rid"]][1] is it]
+    ahead = [x for x in dated if x[0] >= today]
+    past = [x for x in reversed(dated) if x[0] < today]
+    lists = [(L, it) for L in data["lists"] for it in L["items"] if hit(it.get("text"), L["name"])]
+    return ahead, past, lists
+
+
 def move_list_item(src, item, dst, index):
     """전체 목록 항목을 dst 목록의 index 위치로"""
     if src is dst:
