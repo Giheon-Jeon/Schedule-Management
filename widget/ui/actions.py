@@ -191,7 +191,10 @@ class ActionsMixin:
         self._toast(f"{verb} · {label}", action=action)
 
     def _on_ctrl_key(self, e):
-        if e.widget is self.q_entry and self.q_entry.get():
+        if e.keycode == 70:                                 # F: 찾기
+            self.open_search()
+            return "break"
+        if e.widget in (self.q_entry, self.s_entry) and e.widget.get():
             return None                                     # 입력 중에는 글자 편집 키로 둠
         if e.keycode == 90:                                 # Z (Shift 함께면 다시 실행)
             self.redo() if e.state & 0x1 else self.undo()
@@ -303,12 +306,13 @@ class ActionsMixin:
         self._popup(e, self._list_item_entries(L, it))
 
     def _bg_menu(self, e):
-        """빈 곳 우클릭: 되돌리기 / 다시 실행 / 카테고리 관리 / 어두운 화면 / 자동 실행"""
+        """빈 곳 우클릭: 되돌리기 / 다시 실행 / 찾기 / 카테고리 관리 / 어두운 화면 / 자동 실행"""
         u, r = self.history.peek()
         self._popup(e, [
             ("되돌리기" + (f" · {u}" if u else ""), self.undo, bool(u), "Ctrl+Z"),
             ("다시 실행" + (f" · {r}" if r else ""), self.redo, bool(r), "Ctrl+Y"),
             None,
+            ("찾기…", self.open_search, True, "Ctrl+F"),
             ("카테고리 관리…", lambda: CategoryDialog(self)),
             {"label": "어두운 화면", "check": self.theme == "dark", "cmd": self.toggle_theme},
             {"label": "Windows 시작 시 자동 실행", "check": autostart_state() == "on",

@@ -4,6 +4,7 @@
   actions.py   항목 동작 · 메뉴    dragdrop.py   끌어서 옮기기
   window.py    창 · 단축키        feedback.py   알림
   background.py 업데이트 · 자동 실행 · 클립보드    quickbar.py  빠른 추가
+  search.py    찾기
 """
 import datetime as dt
 
@@ -24,10 +25,11 @@ from .window import WindowMixin
 from .feedback import FeedbackMixin
 from .background import BackgroundMixin
 from .quickbar import QuickBarMixin
+from .search import SearchMixin
 
 
 class ScheduleWidget(Kit, LayoutMixin, ViewMixin, ActionsMixin, DragDropMixin, WindowMixin,
-                     FeedbackMixin, BackgroundMixin, QuickBarMixin):
+                     FeedbackMixin, BackgroundMixin, QuickBarMixin, SearchMixin):
     def __init__(self, root):
         self.root = root
         cfg.SCALE = root.winfo_fpixels("1i") / 96.0
@@ -55,6 +57,7 @@ class ScheduleWidget(Kit, LayoutMixin, ViewMixin, ActionsMixin, DragDropMixin, W
         self._dnd_targets = []
         self._sb_shown = False
         self._toast_job = None
+        self._search = None                           # 찾는 중이면 찾을 글자
         # 뒤에서 하는 일 상태
         self._updating = False
         self._hwnd_cache = None
@@ -93,18 +96,19 @@ class ScheduleWidget(Kit, LayoutMixin, ViewMixin, ActionsMixin, DragDropMixin, W
             self._show_banner(notice)
 
     # ---------- 탭 ----------
-    def set_tab(self, key, save=True):
+    def set_tab(self, key, save=True, focus=True):
+        """탭 바꾸기 (찾는 중이었으면 찾기는 닫음). focus: 주간이면 오늘로 스크롤"""
         self.tab = key
+        self.close_search(render=False)
         for k, (lbl, bar) in self.tab_widgets.items():
             on = k == key
             lbl.configure(fg=C["title"] if on else C["muted"])
             bar.configure(bg=C["accent"] if on else C["bg"])
-        (self.nav_all if key == "week" else self.nav_week).pack_forget()
-        (self.nav_week if key == "week" else self.nav_all).pack(fill="x")
+        self._show_nav()
         if save:
             self.data["window"]["tab"] = key
             self._persist()
-        self.render(focus_today=(key == "week"))
+        self.render(focus_today=(key == "week" and focus))
 
     # ---------- 저장 ----------
     def _persist(self, label="변경"):

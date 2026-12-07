@@ -45,6 +45,7 @@ class WindowMixin:
         """작게 보기 / 크게 보기에 맞게 헤더·푸터 배치"""
         if self.compact:
             self.tabs.pack_forget()
+            self.btn_find.pack_forget()
             self.ctitle.pack(side="left")
             self.row2.pack_forget()
             self.row1.pack_configure(pady=(S(10), S(10)))
@@ -54,6 +55,7 @@ class WindowMixin:
         else:
             self.ctitle.pack_forget()
             self.tabs.pack(side="left")
+            self.btn_find.pack(side="right", padx=(0, S(12)), after=self.btn_pin)
             self.row1.pack_configure(pady=(S(10), S(4)))
             self.row2.pack(fill="x", padx=S(14), pady=(0, S(10)))
             below = self.qbar if self.qbar.winfo_manager() else self.body_wrap
@@ -63,6 +65,7 @@ class WindowMixin:
 
     def toggle_compact(self):
         """— : 오늘 할 일만 보이게 작게 / □ : 원래 크기로 (아래쪽 끝 기준)"""
+        self.close_search(render=False)
         self.compact = not self.compact
         x, y, w, h = self._geo
         bottom = y + h

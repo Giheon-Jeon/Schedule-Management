@@ -195,6 +195,50 @@ class CategoryTest(unittest.TestCase):
         self.assertNotIn("업무", use)
 
 
+class SearchTest(unittest.TestCase):
+    """찾기 — 모든 주 · 전체 목록, 낱말은 모두 들어 있어야, 반복 일정은 하나만"""
+
+    def setUp(self):
+        self.d = fresh()
+        model.add_entry(self.d, TODAY - dt.timedelta(days=20), "운영체제 과제", "공부")
+        model.add_entry(self.d, TODAY - dt.timedelta(days=3), "운영체제 복습", "공부")
+        model.add_entry(self.d, TODAY + dt.timedelta(days=9), "네트워크 과제", "공부", due=True)
+        model.add_entry(self.d, TODAY - dt.timedelta(days=14), "헬스", "운동", weekdays=[0, 3],
+                        until=TODAY + dt.timedelta(days=14))
+        L = model.new_list(self.d, "시험 준비")
+        L["items"].append(model.new_list_item("[운영체제] 기출 풀기"))
+
+    def find(self, q):
+        return model.search(self.d, q, TODAY)
+
+    def test_dated_and_lists_split_and_ordered(self):
+        ahead, past, lists = self.find("운영체제")
+        self.assertEqual(ahead, [])
+        self.assertEqual([it["text"] for _, it in past], ["운영체제 복습", "운영체제 과제"])  # 최근 순
+        self.assertEqual([it["text"] for _, it in lists], ["[운영체제] 기출 풀기"])
+
+    def test_all_words_and_case_and_category(self):
+        ahead, past, _ = self.find("과제  공부")                     # 카테고리도 찾음
+        self.assertEqual(len(ahead) + len(past), 2)
+        self.assertEqual(self.find("과제 복습")[:2], ([], []))
+        model.add_entry(self.d, TODAY, "OS Quiz", "공부")
+        self.assertEqual(len(self.find("os quiz")[0]), 1)
+        self.assertEqual(self.find("   "), ([], [], []))
+        self.assertEqual(len(self.find("시험")[2]), 1)                 # 목록 이름
+
+    def test_recurring_shows_once_nearest_upcoming(self):
+        ahead, past, _ = self.find("헬스")
+        self.assertEqual(len(ahead) + len(past), 1)
+        d = ahead[0][0]
+        self.assertTrue(TODAY <= d < TODAY + dt.timedelta(days=7))
+        self.assertIn(d.weekday(), (0, 3))
+        for k in [k for k in self.d["items"] if k >= iso(TODAY)]:      # 앞으로 없으면 가장 최근
+            self.d["items"][k] = [it for it in self.d["items"][k] if not it.get("rid")]
+        ahead, past, _ = self.find("헬스")
+        self.assertEqual((len(ahead), len(past)), (0, 1))
+        self.assertTrue(TODAY - dt.timedelta(days=7) <= past[0][0] < TODAY)
+
+
 class DayRollTest(unittest.TestCase):
     def test_monday_rollover(self):
         sun = WS + dt.timedelta(days=6)

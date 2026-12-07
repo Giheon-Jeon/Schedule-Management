@@ -15,6 +15,7 @@ LIGHT = {
     "accent":   "#6366f1", "accent_dk": "#4f46e5",     # 채우는 색 (버튼 바탕 · 막대)
     "link":     "#6366f1", "link_hi":  "#4f46e5",      # 글자 색 (누르는 글자 · 강조)
     "today_bg": "#f5f6ff",
+    "hit_bg":   "#e0e7ff",                             # 찾은 항목을 잠깐 강조
     "up_bg":    "#fbfcfe",
     "chip_bg":  "#eef1f6", "chip_fg":  "#64748b",
     "done":     "#c3cbd8", "check":    "#ffffff",      # 완료 항목 · 체크 표시
@@ -46,6 +47,7 @@ DARK = {
     "accent":   "#6366f1", "accent_dk": "#4f46e5",
     "link":     "#979dff", "link_hi":  "#bcc0ff",
     "today_bg": "#262b41",
+    "hit_bg":   "#373d72",
     "up_bg":    "#21252f",
     "chip_bg":  "#2f3647", "chip_fg":  "#a9b3c4",
     "done":     "#667085", "check":    "#1c202b",
