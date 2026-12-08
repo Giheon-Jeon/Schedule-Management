@@ -12,6 +12,7 @@ from .. import config as cfg
 from ..config import S, W_WIDTH, W_HEIGHT
 from ..dates import monday_of
 from ..history import History
+from ..model import sort_days
 from ..storage import load_data, save_data, backup_daily, log_error
 from ..updater import code_signature
 from ..theme import C
@@ -35,6 +36,7 @@ class ScheduleWidget(Kit, LayoutMixin, ViewMixin, ActionsMixin, DragDropMixin, W
         cfg.SCALE = root.winfo_fpixels("1i") / 96.0
 
         self.data, notice = load_data()
+        sort_days(self.data)                          # 시간 있는 일정은 위에 시간순 (예전 데이터도)
         win = self.data["window"]
         self.W = S(win.get("w") or W_WIDTH)          # 크기는 논리 픽셀로 저장 (배율이 바뀌어도 유지)
         self.H = S(win.get("h") or W_HEIGHT)
@@ -113,6 +115,7 @@ class ScheduleWidget(Kit, LayoutMixin, ViewMixin, ActionsMixin, DragDropMixin, W
     # ---------- 저장 ----------
     def _persist(self, label="변경"):
         """저장. label: 되돌리기 목록에 남길 이름 (None 이면 기록 안 함 — 자동 생성 등)"""
+        sort_days(self.data)
         try:
             self.history.record(self.data, label)
         except Exception as e:

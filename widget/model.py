@@ -2,6 +2,7 @@
 화면과 분리되어 있어 tests/ 에서 직접 검증한다. (데이터 모양은 schema.py)"""
 import datetime as dt
 
+from .clock import item_time
 from .config import IMPORT_PALETTE, LIST_PALETTE
 from .dates import monday_of, iso, from_iso
 from .schema import new_id, new_item
@@ -74,6 +75,23 @@ def reorder_item(data, from_key, item, to_key, index):
     _detach(data, from_key, item)
     dst = data["items"].setdefault(to_key, [])
     dst.insert(max(0, min(index, len(dst))), item)
+
+
+def sort_day(items):
+    """그날 안의 순서: 시간 있는 일정이 위에 시간순, 시간 없는 일정은 그 아래 원래 순서. 반환: 바뀌었는지"""
+    def key(it):
+        t = item_time(it)
+        return (0, t[0]) if t else (1, 0)
+    new = sorted(items, key=key)
+    if all(a is b for a, b in zip(new, items, strict=True)):
+        return False
+    items[:] = new
+    return True
+
+
+def sort_days(data):
+    """모든 날짜를 sort_day 로 정렬 (저장할 때마다 · 불러올 때)"""
+    return sum(sort_day(lst) for lst in data["items"].values())
 
 
 def rolled_week(week_start, old_day, new_day):

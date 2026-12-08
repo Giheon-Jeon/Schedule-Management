@@ -7,6 +7,7 @@ from ..config import S
 from ..dates import md, monday_of, from_iso
 from ..model import search, category_color
 from ..notes import split_tags
+from ..clock import parse_time, fmt
 from ..theme import C
 from .kit import dday_info, ellipsize, hline, label, spacer
 
@@ -158,6 +159,9 @@ class SearchMixin:
         for b in right:
             b.pack(side="right", padx=(S(4), 0))
         chips, text = split_tags(it)
+        t = parse_time(text)
+        if t:
+            text = fmt(t[0], t[1]) + (" " + t[2] if t[2] else "")
         text = " ".join(f"[{c}]" for c in chips) + (" " if chips and text else "") + text
         font, fg = ((self.f_item_done, C["done"]) if done else
                     (self.f_item_b, C["title"]) if it.get("important") else (self.f_item, C["text"]))
