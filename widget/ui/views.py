@@ -8,6 +8,7 @@ from ..model import (week_progress, list_progress, carry_over_candidates, upcomi
                      category_color)
 from ..recurring import materialize_recurring
 from ..notes import split_tags
+from ..clock import parse_time, fmt
 from ..theme import C
 from .kit import dday_info, tag_colors, hline, ellipsize, label, spacer
 from .dialogs import ItemDialog
@@ -126,10 +127,13 @@ class ViewMixin:
             holder.pack_propagate(False)
             holder.pack(side="left")
             self._badge(holder, t, b, f).pack(side="left")
-            when = md(d) + ("  마감" if it.get("deadline") or L else "")
+            chips, body = split_tags(it)
+            t = parse_time(body)
+            if t:
+                body = t[2]
+            when = md(d) + (f" {fmt(t[0])}" if t else "") + ("  마감" if it.get("deadline") or L else "")
             wl = label(row, when, self.f_status, C["muted"], bg)
             wl.pack(side="right")
-            chips, body = split_tags(it)
             widgets = [row, holder, wl]
             used = 0
             for c in chips:
@@ -288,6 +292,10 @@ class ViewMixin:
         imp = it.get("important", False)
 
         chips, text = split_tags(it)                # 그룹 라벨(혜윰 등) + 글자 앞의 [과목]
+        t = parse_time(text)                        # 글 맨 앞의 시간 → 따로 표시
+        when = fmt(t[0], t[1]) if t else None
+        if t:
+            text = t[2]
 
         right = []                                  # 오른쪽 배지 (먼저 넣은 것이 가장 오른쪽)
         if due_date and not done:
@@ -309,6 +317,10 @@ class ViewMixin:
         chk.pack(side="left", anchor="n", padx=(S(8), 0), pady=(off, 0))
 
         tag_off = max(0, (line_h - self.f_tag.metrics("linespace")) // 2) + S(1)
+        if when:
+            time_off = max(0, line_h - self.f_act_b.metrics("linespace")) // 2 + S(1)
+            label(row, when, self.f_act_b, C["done"] if done else C["link"], bg).pack(
+                side="left", anchor="n", padx=(S(7), 0), pady=(time_off, 0))
         for c in chips:
             cb, cf = (C["chip_bg"], C["done"]) if done else tag_colors(c)
             lbl = self._badge(row, c, cb, cf)
@@ -319,14 +331,15 @@ class ViewMixin:
             self._badge(row, t, b, f).pack(side="right", anchor="n",
                                            padx=(S(4), 0), pady=(tag_off, 0))
 
-        if text or not chips:
+        if text or not (chips or when):
             if done:
                 font, fg = self.f_item_done, C["done"]
             elif imp:
                 font, fg = self.f_item_b, C["title"]
             else:
                 font, fg = self.f_item, C["text"]
-            extra = (sum(self.f_tag.measure(c) + S(15) for c in chips) +
+            extra = ((self.f_act_b.measure(when) + S(7) if when else 0) +
+                     sum(self.f_tag.measure(c) + S(15) for c in chips) +
                      sum(self.f_tag.measure(t) + S(12) for t, _, _ in right))
             txt = label(row, text, font, fg, bg, cursor="hand2", anchor="w", justify="left",
                         wraplength=max(S(80), self.W - S(85) - extra))

@@ -6,6 +6,7 @@ from ..config import S
 from ..dates import md, weekdays_text
 from ..model import ensure_categories, category_color
 from ..quickadd import parse_quick, EXAMPLES
+from ..clock import item_time, fmt
 from ..theme import C
 from .kit import dday_info, label
 
@@ -96,6 +97,9 @@ class QuickBarMixin:
         def dot():
             lab("  ·  ", C["muted"])
         lab(md(p["date"]), C["link_hi"], self.f_act_b)
+        t = item_time(p)
+        if t:
+            lab(" " + fmt(t[0], t[1]), C["link_hi"], self.f_act_b)
         if p["due"]:
             dot()
             txt, _, (_, fg) = dday_info(p["date"])
